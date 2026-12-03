@@ -175,3 +175,13 @@ body { background: #000; overflow: hidden; font-family: Arial, sans-serif; }
     cursor: pointer;
     pointer-events: auto;
 }
+
+/* blurring the live WebGL canvas behind every plate is very expensive on touch devices */
+@media (pointer: coarse) {
+    #top-bar h1, #top-bar #city, #city-info-btn,
+    .dining-btn .btn-face, #right-panel .info {
+        backdrop-filter: none;
+        background: rgba(70, 70, 76, 0.82);
+    }
+    .dining-btn:hover .btn-face { background: rgba(90, 90, 98, 0.9); }
+}

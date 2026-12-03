@@ -387,7 +387,7 @@ camera.position.set(
     62 * Math.cos(CAM_PITCH * Math.PI / 180)
 );
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: isIOS ? 'default' : 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: !isIOS, powerPreference: isIOS ? 'default' : 'high-performance' });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(1);
 container.appendChild(renderer.domElement);

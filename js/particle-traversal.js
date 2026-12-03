@@ -26,6 +26,7 @@ let trailGroupRef = null;
 let headMesh = null, headPos = null;
 let trailMesh = null;
 let trailPos = [], trailCol = [];
+let trailFlat = null, prevHead = null, prevTrail = null, tgtHead = null, tgtTrail = null;
 let particles = [];
 let spawnPoints = [];
 let roadDebugMesh = null;
@@ -155,6 +156,10 @@ function initParticleSystem() {
     const allPos = new Float32Array(totalVerts * 3);
     const allCol = new Float32Array(totalVerts * 3);
     headPos = new Float32Array(PARTICLE_COUNT * 3);
+    // targets hold the latest simulated positions; headPos/allPos hold what is drawn (interpolated)
+    trailFlat = allPos;
+    tgtHead = new Float32Array(PARTICLE_COUNT * 3); prevHead = new Float32Array(PARTICLE_COUNT * 3);
+    tgtTrail = new Float32Array(totalVerts * 3); prevTrail = new Float32Array(totalVerts * 3);
 
     for (let i = 0; i < PARTICLE_COUNT; i++) {
         const ageOffset = Math.floor((i / PARTICLE_COUNT) * LIFETIME_MIN);
@@ -171,7 +176,7 @@ function initParticleSystem() {
             colSub[j*3 + 1] = 0.79*lum;
             colSub[j*3 + 2] = 0.93*lum;
         }
-        trailPos.push(posSub);
+        trailPos.push(tgtTrail.subarray(i * TRAIL_LEN * 3, (i+1) * TRAIL_LEN * 3));
         trailCol.push(colSub);
     }
 
@@ -249,11 +254,12 @@ export function toggleRoadDebug() {
 }
 
 export function updateParticles() {
+    prevHead.set(tgtHead); prevTrail.set(tgtTrail);
     for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         stepParticle(p);
 
-        headPos[i*3] = scenePoint.x; headPos[i*3+1] = 0.08; headPos[i*3+2] = scenePoint.z;
+        tgtHead[i*3] = scenePoint.x; tgtHead[i*3+1] = 0.08; tgtHead[i*3+2] = scenePoint.z;
 
         const pb = trailPos[i];
         for (let j = 0; j < TRAIL_LEN; j++) {
@@ -268,6 +274,26 @@ export function updateParticles() {
             pb[j*3] = x; pb[j*3+1] = 0.06; pb[j*3+2] = z;
         }
     }
-    if (trailMesh) trailMesh.geometry.attributes.position.needsUpdate = true;
-    if (headMesh) headMesh.geometry.attributes.position.needsUpdate = true;
+}
+
+// moves larger than a real step (respawns, first update) snap instead of sliding across the map
+const JUMP_SQ = (STEPS_PER_FRAME * 2 * SCENE_SCALE) ** 2;
+
+function lerpPositions(out, prev, tgt, alpha) {
+    for (let k = 0; k < out.length; k += 3) {
+        const dx = tgt[k] - prev[k], dz = tgt[k+2] - prev[k+2];
+        const t = dx*dx + dz*dz > JUMP_SQ ? 1 : alpha;
+        out[k] = prev[k] + dx * t;
+        out[k+1] = tgt[k+1];
+        out[k+2] = prev[k+2] + dz * t;
+    }
+}
+
+// alpha: 0..1 progress through the current update interval
+export function interpolateParticles(alpha) {
+    if (!trailMesh || !headMesh) return;
+    lerpPositions(headPos, prevHead, tgtHead, alpha);
+    lerpPositions(trailFlat, prevTrail, tgtTrail, alpha);
+    trailMesh.geometry.attributes.position.needsUpdate = true;
+    headMesh.geometry.attributes.position.needsUpdate = true;
 }

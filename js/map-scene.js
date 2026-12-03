@@ -15,6 +15,7 @@ import {
 import {
     prepareTraversal,
     toggleRoadDebug as toggleTraversalRoadDebug,
+    interpolateParticles,
     updateParticles,
 } from './particle-traversal.js';
 
@@ -30,7 +31,7 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 20
 const CAM_PITCH = 78;
 camera.position.set(62*Math.cos(CAM_PITCH*Math.PI/180), 62*Math.sin(CAM_PITCH*Math.PI/180), 62*Math.cos(CAM_PITCH*Math.PI/180));
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: isIOS ? 'default' : 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: !isIOS, powerPreference: isIOS ? 'default' : 'high-performance' });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(1);
 container.appendChild(renderer.domElement);
@@ -171,6 +172,8 @@ function showDiagnostics() {
 }
 
 let time = 0, frame = 0;
+const STEP_MS = STEP_INTERVAL * 1000 / 60;
+let _stepAcc = 0, _lastFrameMs = performance.now();
 let _lastFpsTime = performance.now(), _particleMs = 0, _renderMs = 0;
 (function animate() {
     requestAnimationFrame(animate);
@@ -178,13 +181,27 @@ let _lastFpsTime = performance.now(), _particleMs = 0, _renderMs = 0;
 
     let t0;
 
-    if (running && hasPixelData() && frame % STEP_INTERVAL === 0) {
-        t0 = performance.now();
-        updateParticles();
-        _particleMs = performance.now() - t0;
+    // particle steps run on elapsed time (STEP_INTERVAL frames at 60fps), so speed doesn't depend on frame rate
+    const nowMs = performance.now();
+    const dtMs = Math.min(nowMs - _lastFrameMs, 100);
+    _stepAcc += dtMs;
+    _lastFrameMs = nowMs;
+    if (running && hasPixelData()) {
+        let updates = 0;
+        while (_stepAcc >= STEP_MS && updates < 3) {
+            t0 = performance.now();
+            updateParticles();
+            _particleMs = performance.now() - t0;
+            _stepAcc -= STEP_MS;
+            updates++;
+        }
+        if (_stepAcc >= STEP_MS) _stepAcc = 0;
+        interpolateParticles(_stepAcc / STEP_MS);
+    } else {
+        _stepAcc = 0;
     }
 
-    controls.update();
+    controls.update(dtMs / 1000); // seconds, so autoRotate speed is frame-rate independent
 
     t0 = performance.now();
     renderer.render(scene, camera);
