@@ -9,7 +9,10 @@
 </head>
 <body>
 <div id="container"></div>
-<img id="map-loading" src="hampter.gif" alt="" fetchpriority="high" style="position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: contain; background: #000; pointer-events: none;">
+<div id="map-loading" role="status" style="position: fixed; inset: 0; z-index: 1; background: #000; pointer-events: none;">
+    <img src="hampter.gif" alt="" fetchpriority="high" style="width: 100%; height: 100%; object-fit: contain;">
+    <span style="position: absolute; top: 16px; right: 16px; padding: 6px 14px; border-radius: 6px; background: #111; color: #fff;">Loading</span>
+</div>
 <div id="status"></div>
 
 <div id="top-bar">
