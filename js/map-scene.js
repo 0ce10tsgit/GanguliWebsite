@@ -81,6 +81,7 @@ export async function run(lat, lng) {
         const { outerCanvas, innerCanvas, maskCtx } = await fetchTiles(lat, lng, zoom);
         tileCanvasRef = outerCanvas;
         applyMapTexture(outerCanvas, innerCanvas);
+        requestAnimationFrame(() => document.getElementById('map-loading')?.remove());
         status('Tiles loaded. Reading pixels...');
 
         try {
