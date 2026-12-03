@@ -391,6 +391,7 @@
       margin-bottom: 16px;
     }
     #about-body p:last-child { margin-bottom: 0; }
+    #about-body a { color: var(--accent); }
 
     /* ── SIDEBAR RESIZE ── */
     #sidebar-resize {
@@ -676,6 +677,7 @@
         <button class="example-item" data-example="functions">Functions</button>
         <button class="example-item" data-example="userinput">User Input</button>
         <button class="example-item" data-example="bubblesearch">Bubble Sort + Binary Search</button>
+        <button class="example-item" data-example="brainfuck">Brainfuck Compiler</button>
       </div>
     </div><!-- /sidebar-content -->
 
@@ -724,6 +726,7 @@
       <p>The following is the language modified to run in the browser just to showcase it cus I think its cool</p>
       <p>With pyodide it runs using your resources so feel free to experiment (if it doesnt crash on you)</p>
       <p>I also misspelled the word weird repeatedly when making it so now I consider it branding and refuse to change it</p>
+      <p><a href="https://github.com/0ce10tsgit/wierd_lang" target="_blank" rel="noopener noreferrer">Wierd Lang on GitHub</a></p>
 
     </div>
   </div>
@@ -808,6 +811,54 @@ run intro
 define square n var r ($n*$n) && print $n squared is $r
 call square 7
 call square 12`,
+
+  brainfuck: String.raw`// Brainf*ck compiler in Wierd Lang
+array source + + + + + + + + [ > + + + + + + + + + < - ] > . + .
+append source end
+array code
+array opens
+var depth 0
+var extraClose false
+var pos 1
+var count 0
+fn openLoop var depth ($depth+1) && append opens 0 && insert opens $depth $count && var instruction pending
+fn closeLoop var start ^opens|$depth && var jump if *$byte == 0 var pc $count && insert code $start $jump && var instruction if *$byte != 0 var pc $start && var depth ($depth-1)
+fn unexpectedClose print [ERROR] Unexpected closing bracket && terminate
+fn closeChecked if $depth == 0 var extraClose true && if $depth > 0 run closeLoop
+fn move if $op == > var instruction run right && if $op == < var instruction run left
+fn change if $op == + var instruction run inc && if $op == - var instruction run dec
+fn io if $op == . var instruction run writeByte && if $op == , var instruction run readByte
+fn compile var instruction skip && run move && run change && run io && if $op == [ run openLoop && if $op == ] run closeChecked && if $instruction != skip run emit && if $instruction == skip var count ($count-1)
+fn emit append code $instruction
+while ^source|$pos != end var op ^source|$pos & var count ($count+1) & run compile & var pos ($pos+1)
+if $extraClose == true run unexpectedClose
+fn missingClose print [ERROR] Missing closing bracket && terminate
+if $depth != 0 run missingClose
+
+array tape
+var p 1
+var allocated 0
+fn right var p ($p+1) && if $p > 30000 var p 1
+fn left var p ($p-1) && if $p < 1 var p 30000
+fn grow append tape 0 && var allocated ($allocated+1)
+fn store repeat ($p-$allocated) run grow && insert tape $p $byte
+fn inc var byte ($byte+1) && if $byte == 256 var byte 0 && run store
+fn dec var byte ($byte-1) && if $byte < 0 var byte 255 && run store
+fn readByte input byte Enter a byte from 0 to 255 && concat entered b $byte && if $entered == b var byte 0 && run store
+
+// Collect hex escapes so consecutive dots print on the same line.
+array hex 0 1 2 3 4 5 6 7 8 9 A B C D E F
+var prefix *\\\\x
+var outputCommand concat escaped
+var hasOutput false
+fn writeByte var hi ($byte/16+1) && var base ($hi-1*16) && var lo ($byte-$base+1) && concat outputCommand $outputCommand _ *$prefix _ ^hex|$hi ^hex|$lo && var hasOutput true
+fn flush if 1 == 1 $outputCommand && print $escaped
+
+fn step var byte 0 && if $p <= $allocated run loadByte && if 1 == 1 ^code|$pc && var pc ($pc+1)
+fn loadByte var byte ^tape|$p 
+var pc 1
+while $pc <= $count run step
+if $hasOutput == true run flush`,
 };
 
 // ── CODEMIRROR THEME ──────────────────────────────────────────────────────
