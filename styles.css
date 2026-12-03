@@ -3,6 +3,7 @@
 body { background: #000; overflow: hidden; font-family: Arial, sans-serif; }
 #container { width: 100vw; height: 100vh; }
 #status { display: none; }
+#map-loading ~ #top-bar .ui-plate-btn, #map-loading ~ #bottom-bar { display: none; }
 #top-bar {
     position: fixed; top: 0; left: 0; right: 0; z-index: 10;
     display: flex; align-items: center; gap: 24px;
