@@ -404,18 +404,91 @@
     #sidebar-resize:hover, #sidebar-resize.dragging { background: var(--accent); opacity: 0.4; }
 
     /* ── MOBILE ── */
+    #mobile-run, #mobile-nav { display: none; }
+
     @media (max-width: 768px) {
+      :root { --header-h: 44px; --nav-h: 48px; }
+      html, body { overscroll-behavior: none; }
+      #app { height: 100vh; height: 100dvh; }
+
+      /* sidebar becomes a drawer */
       #sidebar {
-        position: fixed;
+        position: fixed !important;
         top: 0; left: 0; bottom: 0;
         transform: translateX(-100%);
-        width: min(var(--sidebar-w), 85vw);
+        width: min(320px, 88vw) !important;
       }
       #sidebar.open { transform: translateX(0); }
-      #hamburger { display: flex; }
-      #editor-header { padding-left: 52px; }
-      #about-btn { bottom: 16px; right: 16px; padding: 8px 14px; font-size: 11px; }
-:root { --terminal-h: 180px; }
+      #sidebar-resize { display: none; }
+      #sidebar-header { padding-left: calc(var(--header-h) + 8px); padding-top: 0; display: flex; align-items: center; height: var(--header-h); }
+      .stab, .example-item, .wiki-section summary { min-height: 44px; }
+      .wiki-body { font-size: 13px; }
+      .wiki-body pre { font-size: 12px; }
+
+      /* header: menu | filename | run */
+      #hamburger {
+        display: flex;
+        top: 0; left: 0;
+        width: var(--header-h);
+        height: var(--header-h);
+        background: transparent;
+        box-shadow: none;
+        font-size: 18px;
+      }
+      #editor-header { padding: 0 0 0 var(--header-h); }
+      #active-tab { padding: 0 10px; }
+      #status-bar { display: none; }
+      #about-btn { display: none; }
+      #mobile-run {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: var(--header-h);
+        padding: 0 22px;
+        background: var(--accent);
+        color: #fff;
+        font-family: var(--font-ui);
+        font-size: 13px;
+        font-weight: 600;
+        border: none;
+        border-radius: 0;
+        cursor: pointer;
+      }
+      #mobile-run:disabled { opacity: 0.35; }
+
+      /* one full-height pane at a time */
+      #terminal-panel { flex: 1; height: auto; min-height: 0; box-shadow: none; }
+      #terminal-output { font-size: 13px; padding: 10px 14px; }
+      #main.view-editor #terminal-panel { display: none; }
+      #main.view-terminal #editor-wrap { display: none; }
+      .cm-content { font-size: 16px !important; } /* avoids iOS focus zoom */
+
+      /* bottom nav */
+      #mobile-nav {
+        display: flex;
+        flex-shrink: 0;
+        height: calc(var(--nav-h) + env(safe-area-inset-bottom));
+        padding-bottom: env(safe-area-inset-bottom);
+        background: var(--surface);
+        box-shadow: 0 -2px 8px rgba(0,0,0,0.3);
+      }
+      .mnav {
+        flex: 1;
+        background: none;
+        border: none;
+        border-radius: 0;
+        font-family: var(--font-ui);
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .mnav.active { color: var(--accent); font-weight: 600; background: var(--accent-dim); }
+
+      /* about modal */
+      #about-card { width: 94vw; max-height: 86vh; padding: 20px 18px; }
+      #about-body p { font-size: 13px; line-height: 1.7; }
+      #about-close { width: 40px; height: 40px; }
     }
   </style>
 </head>
@@ -695,6 +768,7 @@
       <div id="status-bar">
         <span id="cursor-pos">LN 1, COL 1</span>
       </div>
+      <button id="mobile-run" disabled>Run</button>
     </div>
 
     <div id="editor-wrap"></div>
@@ -708,6 +782,11 @@
         <span class="t-cursor"></span>
       </div>
     </div>
+
+    <nav id="mobile-nav">
+      <button class="mnav active" data-view="editor">Editor</button>
+      <button class="mnav" data-view="terminal">Output</button>
+    </nav>
   </main>
 </div>
 
@@ -913,7 +992,7 @@ const view = new EditorView({
 
 // ── PYODIDE INIT ──────────────────────────────────────────────────────────
 const termEl    = document.getElementById('terminal-output');
-const runBtns   = [document.getElementById('about-btn')];
+const runBtns   = [document.getElementById('about-btn'), document.getElementById('mobile-run')];
 
 let pyodide = null;
 let isRunning = false;
@@ -965,6 +1044,7 @@ async function runCode() {
   isRunning = true;
   runBtns.forEach(b => b.disabled = true);
   setStatus('running', 'RUNNING');
+  setMobileView('terminal');
 
   const code = view.state.doc.toString();
   const t0 = performance.now();
@@ -1028,6 +1108,7 @@ document.querySelectorAll('.example-item').forEach(btn => {
       changes: { from: 0, to: view.state.doc.length, insert: code }
     });
     // close sidebar on mobile
+    document.getElementById('hamburger').textContent = '☰';
     document.getElementById('sidebar').classList.remove('open');
     document.getElementById('overlay').classList.remove('show');
   });
@@ -1039,17 +1120,29 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runCode(); }
 });
 
+// ── MOBILE VIEW SWITCH ────────────────────────────────────────────────────
+const mainEl = document.getElementById('main');
+function setMobileView(v) {
+  mainEl.classList.toggle('view-editor', v === 'editor');
+  mainEl.classList.toggle('view-terminal', v === 'terminal');
+  document.querySelectorAll('.mnav').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  if (v === 'editor') view.requestMeasure();
+  else termEl.scrollTop = termEl.scrollHeight;
+}
+document.querySelectorAll('.mnav').forEach(b => b.addEventListener('click', () => setMobileView(b.dataset.view)));
+setMobileView('editor');
+
 // ── HAMBURGER ─────────────────────────────────────────────────────────────
 const sidebar = document.getElementById('sidebar');
 const overlay = document.getElementById('overlay');
-document.getElementById('hamburger').addEventListener('click', () => {
-  sidebar.classList.toggle('open');
-  overlay.classList.toggle('show');
-});
-overlay.addEventListener('click', () => {
-  sidebar.classList.remove('open');
-  overlay.classList.remove('show');
-});
+const hamburger = document.getElementById('hamburger');
+function setSidebar(open) {
+  sidebar.classList.toggle('open', open);
+  overlay.classList.toggle('show', open);
+  hamburger.textContent = open ? '✕' : '☰';
+}
+hamburger.addEventListener('click', () => setSidebar(!sidebar.classList.contains('open')));
+overlay.addEventListener('click', () => setSidebar(false));
 
 // ── ABOUT ────────────────────────────────────────────────────────────────
 const aboutModal = document.getElementById('about-modal');

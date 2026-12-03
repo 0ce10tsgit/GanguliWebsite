@@ -16,6 +16,7 @@
 <header id="playground-top">
     <a class="dining-btn" href="../"><span class="btn-face">Home</span></a>
     <h1>map playground</h1>
+    <button class="dining-btn" id="panel-toggle" type="button" aria-expanded="false" aria-controls="playground-panel"><span class="btn-face">Controls</span></button>
 </header>
 
 <main id="playground-panel" aria-label="Map playground controls">
@@ -51,6 +52,13 @@
     <div id="map-readout"></div>
 </main>
 
+<script>
+document.getElementById('panel-toggle').addEventListener('click', function () {
+    var open = document.body.classList.toggle('panel-open');
+    this.setAttribute('aria-expanded', open);
+    this.querySelector('.btn-face').textContent = open ? 'Close' : 'Controls';
+});
+</script>
 <script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
 <script type="importmap">
 {

@@ -1,7 +1,7 @@
 :root { --accent: #e64f4f; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body { background: #000; overflow: hidden; font-family: Arial, sans-serif; }
-#container { width: 100vw; height: 100vh; }
+#container { width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
 #status { display: none; }
 #map-loading ~ #top-bar,
 #map-loading ~ #city-tooltip,
@@ -151,14 +151,24 @@ body { background: #000; overflow: hidden; font-family: Arial, sans-serif; }
     color: #ddd; font-size: 13px;
 }
 @media (max-width: 600px) {
-    #top-bar h1 { font-size: 32px; }
-    #top-bar #city { font-size: 18px; }
-    #top-bar { padding: 12px 16px; gap: 12px; }
-    #right-panel { top: 60px; right: 16px; }
-    #right-panel img { width: 52px; height: 52px; }
+    #top-bar { padding: 12px 16px; gap: 10px; }
+    #top-bar .ui-plate:first-child { flex-shrink: 0; }
+    #top-bar .ui-plate:nth-child(2) { min-width: 0; }
+    #top-bar #city { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    #top-bar h1 { font-size: 28px; padding: 4px 20px; }
+    #top-bar #city { font-size: 16px; padding: 6px 20px; }
+    #city-info-btn { width: 32px; height: 32px; font-size: 16px; }
+    #right-panel { top: 68px; left: 16px; right: 16px; gap: 12px; }
+    #right-panel img { width: 52px; height: 52px; flex-shrink: 0; }
+    #right-panel .info { padding: 8px 22px; min-width: 0; }
     #right-panel .name { font-size: 16px; }
     #right-panel .title { font-size: 11px; }
-    #city-tooltip { top: 60px; left: 16px; }
+    #city-tooltip { top: auto; bottom: 50%; left: 16px; right: 16px; max-width: none; }
+    #bottom-bar { padding-bottom: calc(16px + env(safe-area-inset-bottom)); gap: 10px; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; padding: 0 16px; }
+    .dining-btn { display: flex; }
+    .dining-btn .btn-face { flex: 1; font-size: 12px; padding: 12px 8px; text-align: center; }
+    .icon-row { gap: 28px; }
 }
 #debug-toggle,
 #road-debug-toggle {

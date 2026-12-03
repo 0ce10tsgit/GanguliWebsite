@@ -193,23 +193,64 @@
     line-height: 1.5;
 }
 
+#panel-toggle {
+    display: none;
+    margin-left: auto;
+}
+
 @media (max-width: 760px) {
     #playground-top {
         padding: 12px 16px;
+        gap: 10px;
     }
 
     #playground-top h1 {
-        font-size: 24px;
+        font-size: 20px;
+        min-width: 0;
     }
 
+    #playground-top .dining-btn .btn-face {
+        font-size: 12px;
+        padding: 10px 18px;
+    }
+
+    #panel-toggle {
+        display: inline-flex;
+    }
+
+    /* controls are a bottom sheet, closed by default so the map is usable */
     #playground-panel {
-        left: 16px;
-        right: 16px;
+        display: none;
+        left: 0;
+        right: 0;
         top: auto;
-        bottom: 16px;
-        max-height: 58vh;
+        bottom: 0;
+        max-height: 60vh;
+        max-height: 60dvh;
         width: auto;
-        padding: 14px;
+        padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+        border-width: 2px 0 0;
+        overscroll-behavior: contain;
+    }
+
+    .panel-open #playground-panel {
+        display: block;
+    }
+
+    /* 16px stops iOS zooming on focus */
+    .location-grid input,
+    .control-row input[type="number"] {
+        font-size: 16px;
+        padding: 9px 8px;
+    }
+
+    .control-row input[type="range"] {
+        height: 28px;
+    }
+
+    #picker-map {
+        height: 160px;
+        min-height: 160px;
     }
 
     .location-grid {
@@ -223,7 +264,11 @@
     .playground-page #status {
         left: 16px;
         right: 16px;
-        bottom: calc(58vh + 28px);
+        bottom: calc(16px + env(safe-area-inset-bottom));
         max-width: none;
+    }
+
+    .panel-open #status {
+        bottom: calc(60dvh + 12px);
     }
 }
