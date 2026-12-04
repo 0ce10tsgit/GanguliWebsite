@@ -116,6 +116,16 @@
       ]
     },
     {
+      "type": "push",
+      "commits": [
+        {
+          "message": "MESS (Mesh Environment Sensor System)",
+          "sha": "MESS",
+          "url": "https://github.com/AavanVadiwala/MESS-RCOS"
+        }
+      ]
+    },
+    {
       "type": "comment",
       "meta": "commented",
       "paragraphs": [
@@ -183,7 +193,7 @@
       "paragraphs": [
         "<strong>Python</strong>",
         "Python is my main language at work, where I write hardware-in-the-loop tests and automation for Brooks's robots.",
-        "One of my side projects is an LLM that talks like me, built with Hugging Face and Python. It trains on my texts, which another Python script I wrote extracts and organizes into multi-turn conversations in a set format. I fine-tuned Qwen3 models at 8B, 14B and 32B with QLoRA and loss masking and deployed the fine-tune on my home server.",
+        "One of my side projects is a chatbot that texts like me, built in Python by fine-tuning an open-source language model on my own text messages. Another Python script I wrote extracts those texts and organizes them into multi-turn conversations in a set format. I fine-tuned Qwen3 models at 8B, 14B and 32B with QLoRA and loss masking and deployed the fine-tune on my home server.",
         "Another past project was writing a compiler I consider near Turing complete. I was able to make it compile and run a BrainF*ck interpreter within it (an odd programming language, look it up).",
         "I've also used it in web development, building a FastAPI REST API for a carpooling app, including the algorithm that matches rides by location proximity.",
         "A number of Discord bots I've made use discord.py. One notable one relays data from Google Sheets into a Discord server."

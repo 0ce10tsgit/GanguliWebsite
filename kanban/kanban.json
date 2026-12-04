@@ -1,0 +1,147 @@
+{
+  "board": {
+    "project": "Oyon Ganguli's project space (my real kanban tracker is private)",
+    "projectKey": "OG",
+    "name": "OG board",
+    "author": "0ce10tsgit",
+    "authorUrl": "https://github.com/0ce10tsgit",
+    "authorAvatar": "https://avatars.githubusercontent.com/u/96030922?s=80&v=4"
+  },
+  "columns": [
+    {
+      "id": "shelved",
+      "title": "Shelved until I have more time",
+      "cards": [
+        {
+          "title": "Compiler that runs a BrainF*ck interpreter",
+          "type": "story",
+          "priority": "low",
+          "labels": ["python", "compilers"],
+          "url": "https://github.com/0ce10tsgit/wierd_lang"
+        },
+        {
+          "title": "Write floatmath, an NPM-style script, while learning Node",
+          "type": "task",
+          "priority": "lowest",
+          "labels": ["javascript"],
+          "url": "https://github.com/0ce10tsgit/floatmath"
+        }
+      ]
+    },
+    {
+      "id": "coursework",
+      "title": "Coursework",
+      "cards": [
+        {
+          "title": "B.S. Information Technology and Web Science, RPI '29",
+          "type": "epic",
+          "priority": "medium",
+          "labels": ["school"]
+        },
+        {
+          "title": "Finish Terraform deployment for secure AWS e-commerce architecture",
+          "type": "story",
+          "priority": "high",
+          "labels": ["cloud-engineering", "ITWS-4961"]
+        },
+        {
+          "title": "GitFieri: git-style branching cookbook app on Azure",
+          "type": "story",
+          "priority": "medium",
+          "labels": ["php", "cloud-engineering"]
+        },
+        {
+          "title": "RideLink: FastAPI carpooling app with proximity matching",
+          "type": "story",
+          "priority": "medium",
+          "labels": ["backend", "python"],
+          "url": "https://github.com/bhoomipatni/RideLink"
+        }
+      ]
+    },
+    {
+      "id": "ai",
+      "title": "AI tooling",
+      "cards": [
+        {
+          "title": "Texting chatbot: QLoRA fine-tunes of Qwen3 on my own messages",
+          "type": "story",
+          "priority": "medium",
+          "labels": ["python", "AI"]
+        },
+        {
+          "title": "Convert home gaming PC into dual-boot Ubuntu AI server",
+          "type": "task",
+          "priority": "low",
+          "labels": ["linux", "cloud-engineering"]
+        }
+      ]
+    },
+    {
+      "id": "professional",
+      "title": "Professional",
+      "cards": [
+        {
+          "title": "Land a Summer 2027 software engineering internship",
+          "type": "epic",
+          "priority": "highest",
+          "labels": ["embedded", "full-stack", "QA", "cloud"],
+          "url": "mailto:ganguo@rpi.edu"
+        },
+        {
+          "title": "Software QA Intern at Brooks Automation (remote, part-time)",
+          "type": "epic",
+          "priority": "high",
+          "labels": ["python", "hardware-in-the-loop", "CI"],
+          "url": "https://www.brooks.com/solutions/vacuum-automation/"
+        },
+        {
+          "title": "Automate regression triage so failures file their own reports",
+          "type": "task",
+          "priority": "medium",
+          "labels": ["python", "QA"]
+        },
+        {
+          "title": "Why Hire Me? (the PR)",
+          "type": "task",
+          "priority": "medium",
+          "labels": ["pitch"],
+          "url": "../pitch/pitch.html"
+        },
+        {
+          "title": "Build this website",
+          "type": "task",
+          "priority": "medium",
+          "labels": ["full-stack"],
+          "url": "https://github.com/0ce10tsgit/GanguliWebsite"
+        }
+      ]
+    },
+    {
+      "id": "proud",
+      "title": "Extra proud of",
+      "cards": [
+        {
+          "title": "Cloudbreakers: Best Game Hack, HackRPI 2026",
+          "type": "story",
+          "priority": "high",
+          "labels": ["backend", "AI", "CI/CD"],
+          "url": "https://github.com/Julesc27/hackrpi-hackathon-Cloudbreakers"
+        },
+        {
+          "title": "Brooks ETL pipeline: auto-fill test matrix from ~10K weekly CI results",
+          "type": "story",
+          "priority": "high",
+          "labels": ["python", "data"]
+        },
+        {
+          "title": "MESS: ESP32 mesh sensor network, Express + React dashboard",
+          "type": "story",
+          "priority": "high",
+          "labels": ["embedded", "backend", "RCOS"],
+          "url": "https://github.com/AavanVadiwala/MESS-RCOS"
+        }
+      ]
+    }
+  ]
+}
