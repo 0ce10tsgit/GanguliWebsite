@@ -19,7 +19,21 @@
     <span class="ui-plate"><span id="city"></span></span>
     <span class="ui-plate-btn"><button id="city-info-btn" title="About this location">?</button></span>
 </div>
-<div id="city-tooltip">Your approximate location is geocoded via IP address and tends to be only regionally accurate, if you are using a VPN or special network this may be dead wrong</div>
+<div id="city-tooltip">
+    <strong>What am I looking at?</strong>
+    <ol>
+        <li>Your IP is geocoded to get your rough location (VPNs and other special networks throw this off badly).</li>
+        <li>Map image tiles are pulled for that location and processed as follows:
+            <ul>
+                <li>vague color-space ranges group pixels into water, road and non-road</li>
+                <li>coastal cleanup</li>
+                <li>water is eroded then dilated to despeckle</li>
+                <li>road pixels become one giant graph</li>
+                <li>particles with lifespans traverse it, with memory and penalties so they wander</li>
+            </ul>
+        </li>
+    </ol>
+</div>
 
 <div id="right-panel">
     <img src="IMG_0976.jpeg" alt="Oyon Ganguli">
@@ -39,6 +53,7 @@
         <a class="dining-btn" href="playground/"><span class="btn-face">Map Playground</span></a>
         <a class="dining-btn" href="kanban/"><span class="btn-face">Some Projects</span></a>
         <a class="dining-btn" href="blog/#standin"><span class="btn-face">Blog</span></a>
+        <button class="dining-btn" id="trash-panda-login" type="button"><span class="btn-face">Trash Panda Login</span></button>
         <!-- temporarily hidden
         <a class="dining-btn" href="dining/login.php"><span class="btn-face">RPI DINING</span></a>
         -->
@@ -58,6 +73,14 @@
 </div>
 
 <script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
+<script>
+    const mobileBlogQuery = matchMedia('(max-width: 600px), (pointer: coarse)');
+    const blogLink = document.querySelector('#bottom-bar a[href="blog/#standin"]');
+    const updateBlogLink = () => { if (blogLink) blogLink.href = mobileBlogQuery.matches ? 'blog/' : 'blog/#standin'; };
+    updateBlogLink();
+    mobileBlogQuery.addEventListener('change', updateBlogLink);
+</script>
+<script src="https://cdn.auth0.com/js/auth0-spa-js/2.0/auth0-spa-js.production.js"></script>
 <script type="importmap">
 {
   "imports": {

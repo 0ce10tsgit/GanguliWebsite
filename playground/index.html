@@ -33,7 +33,7 @@
             </label>
             <label>
                 <span>Zoom</span>
-                <input id="zoom-input" type="number" min="10" max="16" step="1" value="13">
+                <input id="zoom-input" type="number" min="10" max="16" step="1" value="14">
             </label>
         </div>
         <div id="picker-map" aria-label="Location picker map"></div>
@@ -43,6 +43,50 @@
             <button class="dining-btn" id="reset-settings-btn" type="button"><span class="btn-face">Reset</span></button>
         </div>
     </form>
+
+    <section class="control-section">
+        <h2>Color Sampler</h2>
+        <p class="sampler-help">Turn on, then click the map. "tile" is the raw map color (what road detection and recoloring use); the swatch is roughly what you see.</p>
+        <div class="playground-actions">
+            <button class="dining-btn" id="sample-btn" type="button" aria-pressed="false"><span class="btn-face">Sample: Off</span></button>
+            <button class="dining-btn" id="sample-clear-btn" type="button"><span class="btn-face">Clear</span></button>
+        </div>
+        <ol id="sample-list"></ol>
+    </section>
+
+    <section class="control-section">
+        <h2>Road Group</h2>
+        <label class="control-row check-row">
+            <span class="control-label"><span>Change to</span><small>display color for every pixel road detection finds</small></span>
+            <input id="road-color" type="color" value="#484141">
+        </label>
+    </section>
+
+    <section class="control-section">
+        <h2>Background Group</h2>
+        <label class="control-row check-row">
+            <span class="control-label"><span>Change to</span><small>display color for every tile color below</small></span>
+            <input id="background-group-color" type="color" value="#071f05">
+        </label>
+        <p class="sampler-help">Tile colors in the group. Display only; particles still use the original colors. "+ Background" on a sample adds it here.</p>
+        <div id="background-group-list"></div>
+        <div class="playground-actions">
+            <button class="dining-btn" id="background-group-add" type="button"><span class="btn-face">Add</span></button>
+        </div>
+    </section>
+
+    <section class="control-section">
+        <h2>Building Group</h2>
+        <label class="control-row check-row">
+            <span class="control-label"><span>Change to</span><small>display color for every tile color below</small></span>
+            <input id="building-group-color" type="color" value="#071f05">
+        </label>
+        <p class="sampler-help">Tile colors in the group. "+ Building" on a sample adds it here.</p>
+        <div id="building-group-list"></div>
+        <div class="playground-actions">
+            <button class="dining-btn" id="building-group-add" type="button"><span class="btn-face">Add</span></button>
+        </div>
+    </section>
 
     <section class="control-section">
         <h2>Particles</h2>

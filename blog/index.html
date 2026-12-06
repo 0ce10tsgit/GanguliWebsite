@@ -290,14 +290,17 @@
   }
 
   // shrink ascii art to at most maxW columns by sampling rows and columns at the same step (keeps its shape)
-  function fitArt(lines, maxW) {
+  function fitArt(lines, maxW, maxH) {
     const w = Math.max(...lines.map(l => l.length));
-    if (w <= maxW) return lines;
-    const step = w / maxW, out = [];
-    for (let y = 0; y < lines.length; y += step) {
-      const src = lines[Math.floor(y)];
+    const step = Math.max(1, w / maxW, lines.length / maxH);
+    if (step === 1) return lines;
+    const out = [];
+    const outH = Math.max(1, Math.floor(lines.length / step));
+    for (let oy = 0; oy < outH; oy++) {
+      const src = lines[Math.min(lines.length - 1, Math.floor(oy * step))];
       let row = '';
-      for (let x = 0; x < maxW; x++) row += src[Math.floor(x * step)] || ' ';
+      const outW = Math.max(1, Math.floor(w / step));
+      for (let x = 0; x < outW; x++) row += src[Math.floor(x * step)] || ' ';
       out.push(row.replace(/\s+$/, ''));
     }
     return out;
@@ -306,19 +309,21 @@
   function layoutPost(pp, landed) {
     const avail = visRows - (barBottom + POST_GAP) - 1;
     pp.overlay = avail < MIN_POST_ROWS;                            // phones: take over the screen
-    pp.r0 = pp.overlay ? 3 : barBottom + POST_GAP;
+    pp.r0 = pp.overlay ? BACK_ROW + BACK.length + 2 : barBottom + POST_GAP;
     pp.r1 = visRows - 2;
+    pp.view = pp.r1 - pp.r0 + 1;
     let W = Math.max(10, Math.min(POST_WIDTH, visCols - 4));
     let art = null;
     if (pp.pre) {                                                   // ascii art: exact lines, no wrapping
       art = pp.text.replace(/\r/g, '').replace(/\s+$/, '').split('\n').map(l => l.replace(/\s+$/, ''));
-      art = fitArt(art, Math.max(10, visCols - 4));
+      // On phones, fit both dimensions to the actual reading area so the whole
+      // drawing is visible instead of letting its lower rows fall below the screen.
+      art = fitArt(art, Math.max(10, visCols - 4), Math.max(1, pp.view));
       W = Math.max(...art.map(l => l.length));
     }
     pp.c0 = Math.floor((visCols - W) / 2);
     pp.barCol = Math.min(visCols - 1, pp.c0 + W + 2);
     pp.lines = []; pp.images = [];
-    pp.view = pp.r1 - pp.r0 + 1;
     // a blank line starts a new paragraph; single line breaks inside a paragraph are joined into it.
     // a paragraph that is just <img file.jpg "optional caption"> becomes a picture drawn over the grid
     const paras = art ? [] : pp.text.replace(/\r/g, '').trim().split(/\n[ \t]*\n/);

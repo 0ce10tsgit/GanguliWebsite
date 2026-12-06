@@ -2015,6 +2015,13 @@ html[data-theme~="motion:motion"], [data-subtree-theme][data-theme~="motion:moti
   const ICONS = { task: 'icons/task.svg', story: 'icons/story.svg', epic: 'icons/epic.svg', bug: 'icons/bug.svg' };
   const TYPE_NAMES = { task: 'Task', story: 'Story', epic: 'Epic', bug: 'Bug' };
 
+  const mobileBlogQuery = matchMedia('(max-width: 600px), (pointer: coarse)');
+  mobileBlogQuery.addEventListener('change', () => {
+    document.querySelectorAll('.card-link-btn[data-desktop-href]').forEach(a => {
+      const desktopHref = a.dataset.desktopHref;
+      a.href = mobileBlogQuery.matches && desktopHref === '../blog/#standin' ? '../blog/' : desktopHref;
+    });
+  });
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fill = (tpl, vars) => tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');
   const countLabel = n => n + ' issue' + (n === 1 ? '' : 's');
@@ -2110,7 +2117,8 @@ html[data-theme~="motion:motion"], [data-subtree-theme][data-theme~="motion:moti
         const makeLink = (url, text) => {
           const a = document.createElement('a');
           a.className = 'card-link-btn';
-          a.href = url;
+          a.dataset.desktopHref = url;
+          a.href = mobileBlogQuery.matches && url === '../blog/#standin' ? '../blog/' : url;
           a.draggable = false;
           if (/^https?:/.test(url)) { a.target = '_blank'; a.rel = 'noopener'; }
           a.innerHTML = LINK_SVG;
