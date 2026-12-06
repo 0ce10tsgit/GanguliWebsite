@@ -1,0 +1,52 @@
+my inner QA engineer wakes up at a hackathon, and helps win us best game??
+
+I recently participated in the MLH HackRPI 2026 Hackathon where my inner QA engineer saved us at 9pm
+
+I've done a bit of game dev before, my first project ever was the Google Snake game running in Google Sheets,
+where the cells served as my display, and it ran at a whopping 0.5-2 fps, from there I worked on some web games
+using stuff like Phaser and three.js, but when my team decided on a game to fit the "in the clouds" theme it was my first time 
+doing game development since high school, and my first time using AI development specifically for game development.
+ 
+We ended up building Cloudbreakers, an idle/incremental "fantasy society rebuilding" game inspired by Farmscapes and Stardew Valley. 
+By the end we had a full quest line, progression system and cloud saving implemented. One of the cooler things was our Databricks AI agent,
+to assist the player, the agent from the repo would be given the section of code that determined the game balance, exchange rates and 
+what requires what, along with the game state and would make a recommendation, but of course you can see how it might
+encourage the player to do a meta strategy that lets them speedrun, so after drawing a recommendation it obfuscated it 
+by wrapping it in an old timey riddle, vague enough so ideally player pauses and wonders "what the hell is this".
+
+The cool stuff started because all of us are web devs (all ITWS) and decided to use React as our "game engine" for fun,
+ which meant we could test it with Playwright. So of course, as someone who loves a good pipeline,
+I built a fully fleshed-out CI/CD pipeline in GitHub Actions, complete with unit, smoke and a couple regression tests all gating the 
+deployment to Amazon Web Services (AWS). 
+
+Around 9 PM, an E2E test went red and canned the deploy. When we investigated, we found our new mechanic had introduced a softlock:
+ if the player went up the stairs while in the middle of another quest, they could get stuck as a result of an edge case. Anyone who has done AI-assisted
+ development knows how undetectable it is.
+
+Under a 24-hour deadline, manually fully playtesting an iterative game after every feature just isn't feasible if you're trying to fully realize your idea.
+ But if this bug had gone to prod undetected, it could have shown up during one of our presentations, softlocking in front of a judge could cost us the award.
+  In the hackathon battle between quality and quantity, this automation held us to our word on quality while saving us enough time to deliver on quantity. 
+  AI-assisted development helped us create fast, and the pipeline made sure "fast" never became "feature not touched in 6 hours no longer works"
+
+The E2E tests were great at catching new features breaking other features, but every new feature meant soon it would be exponentially more "play nice" tests.
+And for a hackathon where we worked till the very last minute that CI cycle time might have driven us insane. So I built an agentic-player CI pipeline.
+
+What a pipeline run looks like: we load a save and give a text+vision model an objective BUT we don't tell it how to do it unlike our programmatic tests which simply 
+step through a solution. Our UI has to be intuitive enough for it to figure out where to go. This gives us two levels of validation, 1. Our UI doesn't break, anyone who 
+has made UIs with AI knows that a future edit can cause some menu or button to get pushed in purgatory and vanish, if the agent can't see it at all, it's probably not usable.
+The agent can only click through the game and see the screen, at the end the save file is checked to see if it passed.
+ For some quests it worked well, replacing an E2E test with just a save and an objective (see screenshots).
+
+It shows that what saved us earlier could be made more dynamic and that with better fixtures and more capable models it probably could cover more complex features 
+that would be a nightmare to create tests for. I think for UI in general this is a check you can't really do programmatically, is your UI in many scenarios user friendly?
+I consider the small models equivalent to a child using your UI, it holds you to having good UX.
+
+We do certainly take kudos though that our UI was good enough that Gemini 3.6 Flash (thinking: low) could do a super basic quest in a visually packed game 
+
+Congrats on making it to the bottom, thank you to everyone at HackRPI and MLH for making this possible, this was a very cool learning opportunity for me.
+
+<img code1.jpg>
+
+<img code2.jpg>
+
+<img present.jpg>

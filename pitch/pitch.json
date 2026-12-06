@@ -59,9 +59,10 @@
       "meta": "commented",
       "paragraphs": [
         "<strong>Cloud Engineering Skills</strong>",
-        "To begin with, this site is one of many applications I've developed, deployed and maintained myself. I learned cloud deployment both through this site on DigitalOcean and through my ITWS 1100 class, where I deployed our term project (GitFieri, a PHP/MySQL cookbook app) to Azure.",
+        "I develop, deploy and maintain applications in the cloud, including this website, which I host on DigitalOcean.",
         "I also converted my home gaming PC into a dual-boot Ubuntu server that hosts the AI models I train, for both web and inference hosting.",
-        "I have experience with Docker through my Web Systems Development class (ITWS 2110), and with cloud architecture through my Cloud Security class (ITWS 4961), where I work in AWS, Azure and Terraform. My final project there is a secure AWS architecture for an e-commerce site with AI product recommendations, deployed as infrastructure as code with Terraform."
+        "In my ITWS 1100 and Web Systems Development (ITWS 2110) classes, I built full-stack web apps, deployed them to Azure, and worked on development pipelines with CI and security. Those classes trained me in CI/CD pipelines and industry development practices.",
+        "I also studied cloud architecture in my Cloud Security class (ITWS 4961), working with AWS, Azure and Terraform. My final project there is a secure AWS architecture for an e-commerce site with AI product recommendations, deployed as infrastructure as code with Terraform."
       ]
     },
     {
@@ -82,7 +83,8 @@
         "I have experience with PostgreSQL and MySQL/MariaDB, both designing schemas and writing a lot of SQL, which I learned in my ITWS 1100 class and through projects like RideLink, where I designed the database schema and implemented it with SQLAlchemy.",
         "My biggest real-world data work is the Brooks ETL pipeline above: turning ~10K CI results a week into a test matrix people actually read.",
         "In other data skills, I took a Biology Computational Lab where I used R on datasets to prove or disprove a hypothesis. On MESS, I integrated an R analysis service that read stored sensor data and served visualizations to our dashboard.",
-        "I've also fine-tuned AI models with Unsloth/QLoRA to create a chatbot that talks like me based on my texts (more on that under Python), and I hold Weaviate's Vector Databases Professional Certificate."
+        "One of my side projects is a chatbot that texts like me. I wrote a Python script that extracts my text messages and organizes them into multi-turn conversations in a set format, then fine-tuned open-source Qwen3 models at 8B, 14B and 32B with Unsloth/QLoRA and loss masking, and deployed the fine-tune on my home server.",
+        "I also have exposure to RAG systems and hold Weaviate's Vector Databases Professional Certificate."
       ]
     },
     {
@@ -90,9 +92,10 @@
       "meta": "commented",
       "paragraphs": [
         "<strong>Backend Skills</strong>",
-        "I have experience building backend systems with FastAPI, PHP and Node.js/Express, plus Laravel, which I learned in my Web Systems Development class (ITWS 2110).",
-        "Specifically, I've built REST APIs for an open-contribution cookbook app (PHP, with git-style branching and merging for recipes) and a ride-sharing website (FastAPI).",
-        "I built the Express.js backend for MESS. It collected readings from an ESP32 mesh network, stored them in PostgreSQL, and pushed live updates to a React dashboard."
+        "I have experience building backend systems with FastAPI, PHP and Node.js/Express, plus Laravel (many of which were taught directly in ITWS coursework).",
+        "One of those was GitFieri, which was basically git for chefs. It's a full-stack PHP/MySQL app where I replicated git's core model, so users can fork a recipe and even merge other people's changes back in. I mapped a bunch of version control concepts into the architecture.",
+        "I also built the FastAPI backend for RideLink, a ride-sharing website. It's a digital version of the old carpooling corkboards, with ride matching and search built in. I worked on it in my open source organization.",
+        "More recently, in my open source organization, I was the software lead for MESS, where I built the Express.js backend. It collected readings from an ESP32 mesh network, stored them in PostgreSQL, and pushed live updates to a React dashboard."
       ]
     },
     {
@@ -131,7 +134,7 @@
       "paragraphs": [
         "<strong>Testing & CI/CD</strong>",
         "I'm a big fan of pipelines, so naturally I really enjoyed working in QA. At Brooks, I used our custom framework both to write tests for the robots and to automate QA tasks like regression triage.",
-        "Outside of Brooks, I've built deployment pipelines and full CI/CD pipelines. For RideLink, I set up GitHub Actions to run our pytest suite.",
+        "Outside of Brooks, I've built deployment pipelines and full CI/CD pipelines. For RideLink, I set up GitHub Actions to run our pytest suite. I was also taught further QA engineering in my Web Systems Development class (ITWS 2110).",
         "My favorite was the agentic UI validation pipeline I built for Cloudbreakers. It used Playwright and a Gemini vision model to play through quests in CI, and it helped our team win Best Game Hack at HackRPI 2026."
       ]
     },
@@ -171,7 +174,7 @@
       "paragraphs": [
         "<strong>Languages I know overview</strong>",
         "I've got experience in a number of languages.",
-        "I use C++, including in my Data Structures and Algorithms coursework, where the 10 hr/week homework demanded optimized, quality code. I wrote C on Linux in Operating Systems and worked a bit with MIPS assembly in Computer Architecture. I've also taken Intro to Algorithms.",
+        "I use C++, including in my Data Structures and Algorithms coursework, where the 10 hr/week homework demanded optimized, quality code. I also took Operating Systems and Computer Architecture, where I worked in C on Linux and in MIPS assembly. I've taken Intro to Algorithms as well.",
         "I have college credit in Java through AP Computer Science A, as well as experience with it in FTC robotics.",
         "I'm deeply experienced in Python and JavaScript/TypeScript in a number of scenarios, including backend, automation, test automation and AI training. I've also used SQL, PHP and R across the projects on this page.",
         "I also have an unhealthy obsession with Google Apps Script. It's fantastic for automation and everyone should learn it. My first project ever, six years ago, was writing the Google Snake game in Apps Script to run in Google Sheets. I used the cell colors as the display."
@@ -181,22 +184,10 @@
       "type": "push",
       "commits": [
         {
-          "message": "A nifty NPM package style script I wrote when learning Node",
+          "message": "floatmath: an NPM-style package that tries to make floating-point math correct, written while learning Node",
           "sha": "decimalsRwierd",
           "url": "https://github.com/0ce10tsgit/floatmath"
         }
-      ]
-    },
-    {
-      "type": "comment",
-      "meta": "commented",
-      "paragraphs": [
-        "<strong>Python</strong>",
-        "Python is my main language at work, where I write hardware-in-the-loop tests and automation for Brooks's robots.",
-        "One of my side projects is a chatbot that texts like me, built in Python by fine-tuning an open-source language model on my own text messages. Another Python script I wrote extracts those texts and organizes them into multi-turn conversations in a set format. I fine-tuned Qwen3 models at 8B, 14B and 32B with QLoRA and loss masking and deployed the fine-tune on my home server.",
-        "Another past project was writing a compiler I consider near Turing complete. I was able to make it compile and run a BrainF*ck interpreter within it (an odd programming language, look it up).",
-        "I've also used it in web development, building a FastAPI REST API for a carpooling app, including the algorithm that matches rides by location proximity.",
-        "A number of Discord bots I've made use discord.py. One notable one relays data from Google Sheets into a Discord server."
       ]
     },
     {
@@ -227,9 +218,9 @@
         "I believe AI is a powerful and useful tool when used in the correct scenarios and ways.",
         "With agentic development, I follow the basic principle of \"don't use it until you understand how it works.\"",
         "With skills I already have, it's a big boost to productivity and great for debugging. In unknown territory, it's a fantastic learning tool: if you don't understand what it did, talk to it until you do.",
-        "I'm proud to have kept the knowledge of how to do things without AI, and I practice those skills often (academics), but AI workflows have me shipping faster. I use the Hermes harness for multi-agent workflows, and I've used GitHub Copilot professionally.",
-        "I use AI tools while building this website to learn more about frontend development.",
-        "I know RAG and vector databases through Weaviate's Vector Databases Professional Certificate, and I've fine-tuned models using AI development tools (see my texting LLM under Python).",
+        "I'm proud to have kept the knowledge of how to do things without AI, and I practice those skills often (academics), but AI workflows have me shipping faster. I use the Hermes harness and Claude Code in development with multi-agent workflows, and I've used GitHub Copilot professionally.",
+        "I also have experience developing agentic systems for many projects, like my Cloudbreakers agentic UI/gameplay validation pipeline and in professional projects. I've also worked with agent frameworks like OpenClaw and the OpenAI Agents SDK.",
+        "I know RAG and vector databases through Weaviate's Vector Databases Professional Certificate, and I've fine-tuned models using AI development tools (see my texting LLM under Data Skills).",
         "At HackRPI 2026, my team's game Cloudbreakers won Best Game Hack. I built its Databricks recommendation agent and an agentic UI validation pipeline that uses Playwright and a Gemini vision model to play through objectives in CI."
       ]
     },
@@ -249,7 +240,7 @@
       "paragraphs": [
         "<strong>Conclusion</strong>",
         "I hope this PR has convinced you to hire me. I've done a lot and intend to do a lot more, and I definitely haven't covered all of it here.",
-        "I'm looking for Summer 2027 software engineering internships, especially in embedded control, full stack, QA or cloud engineering. If I'm an applicant, you have my contact info; if not, my resume is linked at the top. I'm very open to discussing my skills in the context of what you need and would love to talk.",
+        "I'm looking for Summer 2027 technical roles in cool domains, working on cloud, QA, SWE/SDE, SRE/DevOps, automation, embedded or AI engineering. If I'm an applicant, you have my contact info; if not, my resume is linked at the top. I'm very open to discussing my skills in the context of what you need and would love to talk.",
         "Thanks for reading!"
       ]
     }

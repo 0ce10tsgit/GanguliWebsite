@@ -5,31 +5,659 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Blog | ganguli.dev</title>
     <link rel="icon" type="image/png" href="../image.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&display=block">
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; border-radius: 0; }
-        body {
-            background: #1e1e1e; color: #e8e8e8;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            line-height: 1.6;
-        }
-        main { max-width: 720px; margin: 0 auto; padding: 48px 24px; }
-        header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 32px; }
-        h1 { font-size: 32px; }
-        a { color: #4098e0; text-decoration: none; }
-        a:hover { text-decoration: underline; }
-        .post { background: #252526; box-shadow: 0 2px 8px rgba(0,0,0,0.3); padding: 20px 24px; margin-bottom: 16px; }
-        .post h2 { font-size: 20px; }
-        .post time { color: #999; font-size: 14px; }
-        .empty { color: #999; }
+        html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+        #ascii { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     </style>
 </head>
 <body>
-<main>
-    <header>
-        <h1>Blog</h1>
-        <a href="../">&larr; Home</a>
-    </header>
-    <div id="posts"><p class="empty">No posts yet.</p></div>
-</main>
+<canvas id="ascii" aria-hidden="true"></canvas>
+<nav class="sr-only" id="sr-nav" aria-label="Blog posts"></nav>
+<script>
+// Everything (background, bar, labels, hints) is drawn into ONE character grid on one canvas.
+(() => {
+  // ---------- content ----------
+  const TITLE = 'my blog:';
+  const TITLE_FILE = 'posts/standin.txt';    // shown when the title box is clicked; ascii art, kept exactly as drawn
+  // text: a string or an array of lines (the box label). file: the post, a plain .txt in posts/
+  const ITEMS = [
+    { text: ['my inner QA engineer wakes up at a hackathon,', 'and helps win us best game??'], file: 'posts/qa-hackathon.txt' },
+    { text: ['I like the idea of a whiteboard but hate markers,', 'so I bought an old kiosk and a handset'], file: 'posts/kiosk-whiteboard.txt' },
+    { text: ['adventures trying to clone my texting style', 'and learning ML at the same time'], file: 'posts/duplicating-myself.txt' },
+  ];
+
+  // ---------- grid & background ----------
+  const CELL_W = 9, CELL_H = 16;             // character grid (CSS px); Fira Code 13px is ~7.8px wide
+  const FAMILY = "'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"; // forced: Fira Code
+  const FONT = `13px ${FAMILY}`, FONT_BOLD = `bold 13px ${FAMILY}`;
+  const RAMP = ' .,:;-~=+*x#%@';             // sparse -> dense
+  const GREY_LIGHT = 0x11, GREY_DARK = 0x4b; // resting ink range on black (faint -> brighter)
+  const LIT = 231;                           // ink of a fully lit character
+  const LEVELS = 16;                         // colour buckets, keeps fillStyle changes cheap
+  const SHADE_JITTER = 0.14;                 // per-character shading variation (0 = smooth gradient only)
+
+  // ---------- cursor light ----------
+  const RADIUS = 140;                        // cursor light radius (CSS px)
+  const DECAY = 0.92;                        // per-frame trail fade (lower = shorter trail)
+  const BOX_FILL = 0.3;                      // how fast a box fills with light (0-1 per frame)
+  const BOX_BRIGHTNESS = 0.6;                // how lit a fully filled (snapped) box gets; 1 = as white as the circle's centre
+  const SNAP_FRACTION = 0.375;               // snap once the circle has pushed this fraction of its width into a box
+  const SNAP_DIST = RADIUS - SNAP_FRACTION * 2 * RADIUS; // = cursor distance from the box at which that happens
+
+  // ---------- bar ----------
+  // layouts tried in order until the whole bar fits on screen (phones end up on the compact ones).
+  //   barRow: grid row of the top border; padX/padY: label padding inside a box (cols / rows);
+  //   lineGap: blank rows between a post's lines; groupGap: rows between wrapped bar lines (>= 2 for hints)
+  const LAYOUTS = [
+    { barRow: 4, padX: 3, padY: 1, lineGap: 1, groupGap: 3 },
+    { barRow: 3, padX: 2, padY: 1, lineGap: 1, groupGap: 2 },
+    { barRow: 3, padX: 2, padY: 0, lineGap: 1, groupGap: 2 },
+    { barRow: 3, padX: 1, padY: 0, lineGap: 0, groupGap: 2 },
+  ];
+  const INK_BORDER = '#8a8a8a', INK_TITLE = '#e7e7e7', INK_LINK = '#bdbdbd', INK_ACTIVE = '#ffffff';
+
+  // ---------- hints above a snapped box ----------
+  // bob = row offsets the side marks cycle through (0 = inline with the word, 1 = down, -1 = up)
+  const HINT_LINK  = { text: 'click!', mark: '↓', bob: [0, 1] };          // boxes with a link
+  const HINT_TITLE = { text: 'wow!',   mark: '*', bob: [0, 1, 0, -1] };   // the "blog:" box
+  const STEP_MS = 750;                      // how long the arrows/stars stay on each row
+
+  // ---------- opening a post ----------
+  const POST_WIDTH = 72;                     // max text columns
+  const POST_GAP = 2;                        // rows between the bar and the post text
+  const MIN_POST_ROWS = 8;                   // fewer rows than this below the bar -> post takes over the screen
+  const FLY_CHAR = '&';                      // what a character looks like while it flies
+  const FLY_MS = 550, FLY_OUT_MS = 350;      // flight time of each object (in / back out)
+  const LAUNCH_MS = 800, LAUNCH_OUT_MS = 280; // all objects leave within this window (in / out)
+  const SCRAMBLE_MS = 140;                   // after landing, flicker through background glyphs before the letter
+  const INK_POST = '#d4d4d4', INK_FLY = '#ffffff';
+  const WHEEL_PX_PER_ROW = 59;               // scroll sensitivity: wheel delta (px) per row (lower = more sensitive)
+  const SCROLL_TRACK = '│', SCROLL_THUMB = '█'; // ASCII scroll bar, drawn right of the post text
+  const IMG_FADE_MS = 500;                   // images fade in as the text around them lands
+  const ART_RAMP = ' .\'`,:;-~_=+<>!?*xX#%&$@';   // ascii-art density, light -> heavy (sets each char's shade)
+  const ART_DARK = 0x3a, ART_LIGHT = 0xf0;   // grey range for ascii art
+
+  // ---------- back arrow (top left) ----------
+  // goes back to the home page; while a post covers the screen on a phone it closes the post instead
+  const BACK = [                             // ascii art, drawn into the grid at BACK_ROW / BACK_COL
+    "_.-'/_____________________<<<<<<<",
+    " `-.\\                     <<<<<<<",
+  ];
+  const BACK_ROW = 2, BACK_COL = 1, BACK_HREF = '../';
+  const BACK_W = Math.max(...BACK.map(l => l.length));
+
+  const canvas = document.getElementById('ascii');
+  const ctx = canvas.getContext('2d');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const NONE = 0, BORDER = 1, TEXT = 2, PAD = 3;
+
+  let cols = 0, rows = 0, visCols = 0, visRows = 0, dpr = 1;   // vis* = fully visible cells
+  let glow = new Float32Array(0);
+  let shade = new Float32Array(0);            // fixed random shading offset per cell, in [-0.5, 0.5]
+  let kind = new Uint8Array(0), chr = [], cellBox = new Int8Array(0);   // bar cells
+  let boxes = [], boxCells = [], boxMassRef = [], boxMass = new Float32Array(0);
+  const mouse = { x: 0, y: 0, active: false };
+
+  // ink for (resting grey bucket, lit bucket)
+  const styles = [];
+  for (let b = 0; b < LEVELS; b++) {
+    const base = GREY_LIGHT + (GREY_DARK - GREY_LIGHT) * (b / (LEVELS - 1));
+    for (let l = 0; l < LEVELS; l++) {
+      const v = Math.round(base + (LIT - base) * (l / (LEVELS - 1)));
+      styles.push(`rgb(${v},${v},${v})`);
+    }
+  }
+
+  function falloff(dx, dy) {                 // smoothstep, 1 at the centre -> 0 at RADIUS
+    const d = Math.sqrt(dx * dx + dy * dy) / RADIUS;
+    if (d >= 1) return 0;
+    const k = 1 - d;
+    return k * k * (3 - 2 * k);
+  }
+
+  // word-wrap text to at most `max` characters per line (long words are hard-split)
+  function wrapText(text, max) {
+    const out = [];
+    let cur = '';
+    for (let w of text.split(/\s+/).filter(Boolean)) {
+      while (w.length > max) { if (cur) { out.push(cur); cur = ''; } out.push(w.slice(0, max)); w = w.slice(max); }
+      if (!cur) cur = w;
+      else if (cur.length + 1 + w.length <= max) cur += ' ' + w;
+      else { out.push(cur); cur = w; }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  // pick the first layout whose bar fits on screen (falls back to the most compact one)
+  let barBottom = 0;                         // first grid row below the bar
+  function fitBar() {
+    for (const cfg of LAYOUTS) if ((barBottom = layoutBar(cfg)) < visRows) return;
+  }
+
+  // lay the bar out on the grid: borders, centred label lines, padding cells, box interiors.
+  // returns the grid row just below the bar
+  function layoutBar({ barRow: BAR_ROW, padX: PAD_X, padY: PAD_Y, lineGap, groupGap: GROUP_GAP }) {
+    const n = cols * rows;
+    kind = new Uint8Array(n); chr = new Array(n); cellBox = new Int8Array(n).fill(-1);
+    boxes = []; boxCells = [];
+    const set = (r, c, k, ch, box) => {
+      if (r < 0 || r >= rows || c < 0 || c >= cols) return;
+      const i = r * cols + c; kind[i] = k; chr[i] = ch; if (box !== undefined) cellBox[i] = box;
+    };
+    const maxInner = Math.max(4, visCols - 4 - PAD_X * 2);   // widest label that fits between the borders
+    const cells = [{ text: TITLE, title: true, file: TITLE_FILE, pre: true }, ...ITEMS].map(c => {
+      let lines = [].concat(c.text);
+      if (lines.some(l => l.length > maxInner)) lines = wrapText(lines.join(' '), maxInner);   // narrow screens
+      const inner = Math.max(...lines.map(l => l.length));
+      return { ...c, lines, inner, w: inner + PAD_X * 2 };
+    });
+    // wrap boxes onto extra bar lines if they don't fit the screen
+    const groups = [];
+    let cur = [], width = 1;
+    for (const c of cells) {
+      if (cur.length && width + c.w + 1 > visCols - 2) { groups.push(cur); cur = []; width = 1; }
+      cur.push(c); width += c.w + 1;
+    }
+    if (cur.length) groups.push(cur);
+
+    let top = Math.max(BAR_ROW, BACK_ROW + BACK.length + 2);   // stay clear of the back arrow (+ hint row)
+    for (const group of groups) {
+      const nLines = Math.max(...group.map(c => c.lines.length));
+      const step = 1 + lineGap, span = n => n * step - lineGap;   // rows used by n lines
+      const nRows = span(nLines);
+      const height = 2 + PAD_Y * 2 + nRows;
+      const lineLen = group.reduce((a, c) => a + c.w + 1, 1);
+      let x = Math.max(0, Math.floor((visCols - lineLen) / 2));
+      for (let r = top; r < top + height; r++) set(r, x, BORDER, r === top || r === top + height - 1 ? '+' : '|');
+      for (const c of group) {
+        const k = boxes.length, x0 = x + 1, x1 = x + c.w, r0 = top + 1, r1 = top + height - 2;
+        for (let cc = x0; cc <= x1; cc++) { set(top, cc, BORDER, '-'); set(top + height - 1, cc, BORDER, '-'); }
+        for (let r = top; r < top + height; r++) set(r, x1 + 1, BORDER, r === top || r === top + height - 1 ? '+' : '|');
+        const list = [];
+        for (let r = r0; r <= r1; r++) for (let cc = x0; cc <= x1; cc++) {
+          if (r < rows && cc < cols) { cellBox[r * cols + cc] = k; list.push(r * cols + cc); }
+        }
+        const first = Math.floor((nRows - span(c.lines.length)) / 2);   // centre short boxes vertically
+        c.lines.forEach((line, li) => {
+          const r = r0 + PAD_Y + first + li * step;
+          const start = x0 + PAD_X + Math.floor((c.inner - line.length) / 2);
+          set(r, start - 1, PAD, ' ');
+          for (let j = 0; j < line.length; j++) set(r, start + j, TEXT, line[j]);
+          set(r, start + line.length, PAD, ' ');
+        });
+        boxes.push({ c0: x0, c1: x1, r0, r1, topRow: top, href: c.file || null, title: !!c.title, pre: !!c.pre, item: c,
+                     l: x0 * CELL_W, r: (x1 + 1) * CELL_W, t: r0 * CELL_H, b: (r1 + 1) * CELL_H, top: top * CELL_H });
+        boxCells.push(list);
+        x = x1 + 1;
+      }
+      top += height + GROUP_GAP;
+    }
+    const bottom = top - GROUP_GAP;
+    // how much of the circle lands in each box when the cursor sits at its centre (for partial fills)
+    boxMassRef = boxes.map((b, k) => {
+      const mx = (b.l + b.r) / 2, my = (b.t + b.b) / 2;
+      let m = 0;
+      for (const i of boxCells[k]) m += falloff((i % cols) * CELL_W + CELL_W / 2 - mx, Math.floor(i / cols) * CELL_H + CELL_H / 2 - my);
+      return m || 1;
+    });
+    boxMass = new Float32Array(boxes.length);
+    window.asciiBoxes = boxes;                         // handy for debugging / tests
+    return bottom;
+  }
+
+  // keyboard & screen-reader access to the links drawn on the canvas
+  document.getElementById('sr-nav').innerHTML = ITEMS
+    .map(it => `<a href="${it.file}">${[].concat(it.text).join(' ').replace(/[&<>"]/g, '')}</a>`).join('');
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth, h = window.innerHeight;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.textBaseline = 'top';
+    cols = Math.ceil(w / CELL_W) + 1;
+    rows = Math.ceil(h / CELL_H) + 1;
+    visCols = Math.floor(w / CELL_W);
+    visRows = Math.floor(h / CELL_H);
+    glow = new Float32Array(cols * rows);
+    shade = Float32Array.from({ length: cols * rows }, () => Math.random() - 0.5);
+    fitBar();
+    if (post) layoutPost(post, true);           // re-flow an open post, already landed
+  }
+
+  // smooth gradient field in [0,1]: diagonal sweep + slow interfering waves
+  function field(c, r, t) {
+    const diag = (c / cols) * 0.55 + (r / rows) * 0.45;
+    const wave = Math.sin(c * 0.09 + t * 0.35) * Math.cos(r * 0.14 - t * 0.25)
+               + 0.6 * Math.sin((c + r) * 0.045 - t * 0.2);
+    const v = diag * 0.65 + (wave / 1.6 * 0.5 + 0.5) * 0.35;
+    return v < 0 ? 0 : v > 1 ? 1 : v;
+  }
+
+  // the box the cursor is snapped to: closest box within SNAP_DIST (-1 if none)
+  function snapAt(x, y) {
+    let best = Infinity, hit = -1;
+    boxes.forEach((b, k) => {
+      const d = Math.hypot(Math.max(b.l - x, 0, x - b.r), Math.max(b.t - y, 0, y - b.b));
+      if (d <= SNAP_DIST && d < best) { best = d; hit = k; }
+    });
+    return hit;
+  }
+
+  // hint text above the snapped box (drawn into the grid, over the bar's top border when it dips)
+  const overlay = new Map();
+  function buildHint(k, now) {
+    overlay.clear();
+    const b = k >= 0 ? boxes[k] : null;
+    const h = !b ? null : b.title ? HINT_TITLE : b.href ? HINT_LINK : null;
+    if (!h) return;
+    const row = b.topRow - 1;
+    const mid = Math.round((b.c0 + b.c1) / 2);
+    const start = mid - Math.floor(h.text.length / 2);
+    const aL = start - 2, aR = start + h.text.length + 1;
+    const put = (r, c, ch) => { if (r >= 0 && r < rows && c >= 0 && c < cols) overlay.set(r * cols + c, ch); };
+    for (let c = aL - 1; c <= aR + 1; c++) put(row, c, ' ');    // clear a strip so the word reads cleanly
+    for (let i = 0; i < h.text.length; i++) put(row, start + i, h.text[i]);
+    const bob = reduceMotion ? 0 : h.bob[Math.floor(now / STEP_MS) % h.bob.length];
+    for (const c of [aL, aR]) { put(row + bob, c, h.mark); if (bob) put(row, c, ' '); }
+  }
+
+  // ---------- posts: objects fly from the title box to their spot, then turn into letters ----------
+  let post = null, pendingOpen = -1;
+  window.asciiPost = () => post && { scroll: post.scroll, maxScroll: post.maxScroll, view: post.view, lines: post.lines.length, barCol: post.barCol, r0: post.r0, r1: post.r1, state: post.state }; // debugging / tests
+  const postText = {};                        // file -> text (cache)
+  const postCells = new Map();                // grid index -> { ch, fly } for this frame
+  const ease = p => p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+  const slug = file => file.replace(/^.*\//, '').replace(/\.txt$/, '');
+
+  const IMG_TAG = /^<img\s+([^\s>"]+)(?:\s+"([^"]*)")?\s*>$/i;
+  const imgLoaded = new Map();                // src -> HTMLImageElement (or null if it failed)
+  const imgSrc = (file, name) => file.replace(/[^/]*$/, '') + name;   // images live next to the post's .txt
+  function loadImages(file, text) {
+    const srcs = text.replace(/\r/g, '').split(/\n[ \t]*\n/).map(p => p.trim().match(IMG_TAG)).filter(Boolean).map(m => imgSrc(file, m[1]));
+    return Promise.all(srcs.filter(src => !imgLoaded.has(src)).map(src => new Promise(res => {
+      const im = new Image();
+      im.onload = () => { imgLoaded.set(src, im); res(); };
+      im.onerror = () => { imgLoaded.set(src, null); res(); };
+      im.src = src;
+    })));
+  }
+
+  // shrink ascii art to at most maxW columns by sampling rows and columns at the same step (keeps its shape)
+  function fitArt(lines, maxW) {
+    const w = Math.max(...lines.map(l => l.length));
+    if (w <= maxW) return lines;
+    const step = w / maxW, out = [];
+    for (let y = 0; y < lines.length; y += step) {
+      const src = lines[Math.floor(y)];
+      let row = '';
+      for (let x = 0; x < maxW; x++) row += src[Math.floor(x * step)] || ' ';
+      out.push(row.replace(/\s+$/, ''));
+    }
+    return out;
+  }
+
+  function layoutPost(pp, landed) {
+    const avail = visRows - (barBottom + POST_GAP) - 1;
+    pp.overlay = avail < MIN_POST_ROWS;                            // phones: take over the screen
+    pp.r0 = pp.overlay ? 3 : barBottom + POST_GAP;
+    pp.r1 = visRows - 2;
+    let W = Math.max(10, Math.min(POST_WIDTH, visCols - 4));
+    let art = null;
+    if (pp.pre) {                                                   // ascii art: exact lines, no wrapping
+      art = pp.text.replace(/\r/g, '').replace(/\s+$/, '').split('\n').map(l => l.replace(/\s+$/, ''));
+      art = fitArt(art, Math.max(10, visCols - 4));
+      W = Math.max(...art.map(l => l.length));
+    }
+    pp.c0 = Math.floor((visCols - W) / 2);
+    pp.barCol = Math.min(visCols - 1, pp.c0 + W + 2);
+    pp.lines = []; pp.images = [];
+    pp.view = pp.r1 - pp.r0 + 1;
+    // a blank line starts a new paragraph; single line breaks inside a paragraph are joined into it.
+    // a paragraph that is just <img file.jpg "optional caption"> becomes a picture drawn over the grid
+    const paras = art ? [] : pp.text.replace(/\r/g, '').trim().split(/\n[ \t]*\n/);
+    if (art) pp.lines.push(...art);
+    paras.forEach((para, i) => {
+      if (i) pp.lines.push('');
+      const tag = para.trim().match(IMG_TAG);
+      if (!tag) { pp.lines.push(...wrapText(para.replace(/\s+/g, ' ').trim(), W)); return; }
+      const src = imgSrc(pp.file, tag[1]), img = imgLoaded.get(src);
+      if (!img) { pp.lines.push(...wrapText(`[missing image: ${tag[1]}]`, W)); return; }
+      const aspect = img.naturalWidth / img.naturalHeight;
+      let cw = W, rh = Math.max(1, Math.round(cw * CELL_W / aspect / CELL_H));
+      const maxRows = Math.max(4, pp.view - 2);                    // never taller than the reading area
+      if (rh > maxRows) { rh = maxRows; cw = Math.max(1, Math.round(rh * CELL_H * aspect / CELL_W)); }
+      pp.images.push({ li: pp.lines.length, rows: rh, c: pp.c0 + Math.floor((W - cw) / 2), cols: cw, img, src });
+      for (let r = 0; r < rh; r++) pp.lines.push('');
+      if (tag[2]) pp.lines.push(...wrapText(tag[2], W));
+    });
+    pp.scroll = 0;
+    pp.maxScroll = Math.max(0, pp.lines.length - pp.view);
+    const b = boxes[pp.k];
+    const parts = [];
+    pp.lines.forEach((line, li) => {
+      for (let j = 0; j < line.length; j++) if (line[j] !== ' ')
+        parts.push({ li, c: pp.c0 + j, ch: line[j],
+                     sx: b.l + Math.random() * (b.r - b.l), sy: b.t + Math.random() * (b.b - b.t) });
+    });
+    const visible = parts.filter(q => q.li < pp.view);             // only on-screen text flies in
+    const step = Math.min(10, LAUNCH_MS / Math.max(1, visible.length));
+    visible.forEach((q, i) => { q.delay = i * step; });
+    parts.forEach(q => { if (q.delay === undefined) q.delay = -1e9; });   // off-screen: already "landed"
+    if (pp.maxScroll > 0) for (let j = 0; j < pp.view; j++)           // the scroll bar flies in too, one cell per row
+      parts.push({ bar: true, j, li: -1, c: pp.barCol, ch: SCROLL_TRACK, delay: (j / pp.view) * LAUNCH_MS,
+                   sx: b.l + Math.random() * (b.r - b.l), sy: b.t + Math.random() * (b.b - b.t) });
+    pp.parts = parts;
+    // each image fades in once the text just above it has landed (off-screen images are simply there)
+    for (const im of pp.images) {
+      const before = parts.filter(q => !q.bar && q.li < im.li && q.delay > -1e9);
+      im.delay = im.li >= pp.view ? -1e9 : (before.length ? Math.max(...before.map(q => q.delay)) : 0) + FLY_MS;
+    }
+    pp.lineDone = pp.lines.map((_, li) => Math.max(-1e9, ...parts.filter(q => q.li === li).map(q => q.delay)) + FLY_MS + SCRAMBLE_MS);
+    // once everything has landed and faded in, the post is static and needs no more full-rate frames
+    pp.animEnd = pp.parts.reduce((m, q) => Math.max(m, q.delay), 0) + FLY_MS + SCRAMBLE_MS;
+    for (const im of pp.images) pp.animEnd = Math.max(pp.animEnd, im.delay + IMG_FADE_MS);
+    if (landed) pp.t0 = -1e9;
+  }
+
+  function openPost(k) {
+    if (post && post.state === 'in' && post.k === k) return closePost();
+    if (post) { pendingOpen = k; return closePost(); }
+    const b = boxes[k];
+    const start = text => loadImages(b.href, text).then(() => {
+      if (post) return;                                     // something else opened meanwhile
+      post = { k, file: b.href, pre: b.pre, text, state: 'in', t0: performance.now() };
+      layoutPost(post, false);
+      wake();
+      history.replaceState(null, '', '#' + slug(b.href));
+    });
+    if (postText[b.href] !== undefined) return start(postText[b.href]);
+    fetch(b.href).then(r => r.ok ? r.text() : Promise.reject(r.status))
+      .then(t => { postText[b.href] = t; start(t); })
+      .catch(() => start("couldn't load this post (" + b.href + ')'));
+  }
+
+  function closePost() {
+    if (!post || post.state === 'out') return;
+    const now = performance.now(), el = now - post.t0;
+    // only objects that are on screen fly home; reversed order, quick
+    const onScreen = post.parts.filter(q => q.delay <= el && (q.bar || (q.li - post.scroll >= 0 && q.li - post.scroll < post.view)));
+    const step = LAUNCH_OUT_MS / Math.max(1, onScreen.length);
+    onScreen.reverse().forEach((q, i) => { q.outDelay = i * step; q.row = post.r0 + (q.bar ? q.j : q.li - post.scroll); });
+    post.parts = onScreen;
+    post.state = 'out'; post.t0 = now;
+    wake();
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+
+  function buildPost(now) {
+    postCells.clear();
+    if (!post) return;
+    const el = now - post.t0, b = boxes[post.k];
+    const put = (r, c, ch, fly, lvl) => { if (r >= 0 && r < rows && c >= 0 && c < cols) postCells.set(r * cols + c, { ch, fly, lvl }); };
+    if (post.state === 'out') {
+      let left = 0;
+      for (const q of post.parts) {
+        const p = Math.min(1, Math.max(0, (el - q.outDelay) / FLY_OUT_MS));
+        if (p >= 1) continue;
+        left++;
+        const e = ease(p), tx = q.c * CELL_W, ty = q.row * CELL_H;
+        put(Math.round((ty + (q.sy - ty) * e) / CELL_H), Math.round((tx + (q.sx - tx) * e) / CELL_W), p > 0 ? FLY_CHAR : q.ch, p > 0);
+      }
+      if (!left) { post = null; if (pendingOpen >= 0) { const k = pendingOpen; pendingOpen = -1; openPost(k); } }
+      return;
+    }
+    // landed lines are solid (no background between words)
+    for (let li = post.scroll; li < Math.min(post.lines.length, post.scroll + post.view); li++) {
+      if (el < post.lineDone[li]) continue;
+      const r = post.r0 + li - post.scroll, line = post.lines[li];
+      for (let j = 0; j < line.length; j++) put(r, post.c0 + j, line[j] === ' ' ? '' : line[j], false, post.pre ? artLevel(line[j]) : undefined);
+    }
+    const thumb = post.maxScroll > 0 ? Math.max(1, Math.round(post.view * post.view / post.lines.length)) : 0;
+    const at = post.maxScroll > 0 ? Math.round(post.scroll / post.maxScroll * (post.view - thumb)) : 0;
+    for (const q of post.parts) {
+      const t = el - q.delay;
+      if (t < 0) continue;                                   // not launched yet
+      if (q.bar) {                                           // scroll bar cell: dim track, bright thumb once landed
+        const row = post.r0 + q.j;
+        if (t < FLY_MS) {
+          const e = ease(t / FLY_MS), tx = q.c * CELL_W, ty = row * CELL_H;
+          put(Math.round((q.sy + (ty - q.sy) * e) / CELL_H), Math.round((q.sx + (tx - q.sx) * e) / CELL_W), FLY_CHAR, true);
+        } else if (t < FLY_MS + SCRAMBLE_MS) put(row, q.c, RAMP[1 + ((q.j * 13 + Math.floor(now / 45)) % (RAMP.length - 1))], true);
+        else if (q.j >= at && q.j < at + thumb) put(row, q.c, SCROLL_THUMB, false);
+        else put(row, q.c, SCROLL_TRACK, 'track');
+        continue;
+      }
+      const row = post.r0 + q.li - post.scroll;
+      if (t < FLY_MS) {                                      // flying: & moving cell by cell
+        const e = ease(t / FLY_MS), tx = q.c * CELL_W, ty = row * CELL_H;
+        put(Math.round((q.sy + (ty - q.sy) * e) / CELL_H), Math.round((q.sx + (tx - q.sx) * e) / CELL_W), FLY_CHAR, true);
+      } else if (row >= post.r0 && row <= post.r1) {         // landed: flicker, then the letter
+        const ch = t < FLY_MS + SCRAMBLE_MS ? RAMP[1 + ((q.c * 7 + q.li * 13 + Math.floor(now / 45)) % (RAMP.length - 1))] : q.ch;
+        put(row, q.c, ch, t < FLY_MS + SCRAMBLE_MS, post.pre && t >= FLY_MS + SCRAMBLE_MS ? artLevel(q.ch) : undefined);
+      }
+    }
+  }
+
+  // pictures are drawn on top of the character grid, inside the post's reading area
+  function drawImages(now) {
+    if (!post || !post.images.length) return;
+    const el = now - post.t0;
+    const top = post.r0 * CELL_H, bottom = (post.r1 + 1) * CELL_H;
+    for (const im of post.images) {
+      const a = post.state === 'out' ? 1 - Math.min(1, el / FLY_OUT_MS)
+                                     : Math.max(0, Math.min(1, (el - im.delay) / IMG_FADE_MS));
+      if (a <= 0) continue;
+      const y = (post.r0 + im.li - post.scroll) * CELL_H, h = im.rows * CELL_H;
+      if (y >= bottom || y + h <= top) continue;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, top, canvas.width, bottom - top); ctx.clip();
+      ctx.globalAlpha = a;
+      ctx.drawImage(im.img, im.c * CELL_W, y, im.cols * CELL_W, h);
+      ctx.restore();
+    }
+  }
+  const imageAt = (x, y) => post && post.state === 'in' && post.images.find(im => {
+    const iy = (post.r0 + im.li - post.scroll) * CELL_H;
+    return x >= im.c * CELL_W && x < (im.c + im.cols) * CELL_W && y >= Math.max(iy, post.r0 * CELL_H)
+        && y < Math.min(iy + im.rows * CELL_H, (post.r1 + 1) * CELL_H);
+  });
+
+  const artLevel = ch => {                      // density bucket 0..LEVELS-1 for an ascii-art character
+    const k = ART_RAMP.indexOf(ch);
+    return Math.round((k < 0 ? 0.5 : k / (ART_RAMP.length - 1)) * (LEVELS - 1));
+  };
+  const ART_INK = Array.from({ length: LEVELS }, (_, l) => {
+    const v = Math.round(ART_DARK + (ART_LIGHT - ART_DARK) * l / (LEVELS - 1));
+    return `rgb(${v},${v},${v})`;
+  });
+
+  let backHot = false;                         // cursor over the back arrow
+  const onBack = (x, y) => y < (BACK_ROW + BACK.length + 1) * CELL_H && x < (BACK_COL + BACK_W + 1) * CELL_W;   // generous hit area
+
+  let snapped = -1;
+  const buckets = Array.from({ length: LEVELS * LEVELS }, () => []);
+  const ink = { border: [], link: [], active: [], title: [], titleActive: [], hint: [], post: [], fly: [], track: [] };
+  const artInk = Array.from({ length: LEVELS }, () => []);
+
+  // render scheduling: full rate only while something is moving (input in the last ACTIVE_MS, a post
+  // flying in/out); afterwards just the slow background waves at IDLE_FPS, or nothing with reduced motion
+  const IDLE_FPS = 4, ACTIVE_MS = 2500;
+  let lastInput = 0, rafId = 0, timerId = 0;
+  function wake() {
+    lastInput = performance.now();
+    if (rafId || document.hidden) return;
+    clearTimeout(timerId);
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function frame(now) {
+    rafId = 0;
+    const t = reduceMotion ? 0 : now / 1000;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+
+    // light: within SNAP_DIST of a box all of it goes into that box; otherwise a circle whose
+    // overlap with any box fills that box evenly instead of lighting those cells directly
+    for (let i = 0; i < glow.length; i++) glow[i] *= DECAY;
+    const barOn = !(post && post.overlay);
+    snapped = mouse.active && barOn ? snapAt(mouse.x, mouse.y) : -1;
+    backHot = mouse.active && onBack(mouse.x, mouse.y);
+    canvas.style.cursor = backHot || (snapped >= 0 && (boxes[snapped].href || post)) || (mouse.active && imageAt(mouse.x, mouse.y)) ? 'pointer' : 'default';
+    if (mouse.active) {
+      boxMass.fill(0);
+      if (snapped >= 0) boxMass[snapped] = Infinity;
+      else {
+        const c0 = Math.max(0, Math.floor((mouse.x - RADIUS) / CELL_W));
+        const c1 = Math.min(cols - 1, Math.ceil((mouse.x + RADIUS) / CELL_W));
+        const r0 = Math.max(0, Math.floor((mouse.y - RADIUS) / CELL_H));
+        const r1 = Math.min(rows - 1, Math.ceil((mouse.y + RADIUS) / CELL_H));
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+          const s = falloff(c * CELL_W + CELL_W / 2 - mouse.x, r * CELL_H + CELL_H / 2 - mouse.y);
+          if (s <= 0) continue;
+          const i = r * cols + c, k = barOn ? cellBox[i] : -1;
+          if (k >= 0) boxMass[k] += s;
+          else if ((!barOn || kind[i] !== BORDER) && s > glow[i]) glow[i] = s;
+        }
+      }
+      for (let k = 0; k < boxes.length; k++) {
+        const target = Math.min(1, boxMass[k] / boxMassRef[k]) * BOX_BRIGHTNESS;
+        if (target <= 0) continue;
+        for (const i of boxCells[k]) {
+          const g0 = glow[i] / DECAY;                    // value before this frame's fade
+          if (g0 < target) glow[i] = g0 + (target - g0) * BOX_FILL;
+          else if (glow[i] < target) glow[i] = target;   // hold at target instead of sagging
+        }
+      }
+    }
+    buildHint(snapped, now);
+    buildPost(now);
+
+    for (const list of buckets) list.length = 0;
+    for (const key in ink) ink[key].length = 0;
+    for (const list of artInk) list.length = 0;
+    const barOnDraw = !(post && post.overlay);
+    const reading = post && post.state === 'in' ? boxes[post.k] : null;   // open post's box -> white border
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c, x = c * CELL_W, y = r * CELL_H;
+        const bch = r >= BACK_ROW && r < BACK_ROW + BACK.length ? BACK[r - BACK_ROW][c - BACK_COL] : undefined;
+        if (bch !== undefined && bch !== ' ') { (backHot ? ink.active : ink.border).push(bch, x, y); continue; }
+        const o = overlay.get(i);
+        if (o !== undefined) { if (o !== ' ') ink.hint.push(o, x, y); continue; }
+        const kd = barOnDraw ? kind[i] : NONE;
+        const pc = postCells.get(i);
+        // post text / flying objects; they pass *behind* the bar's borders and labels
+        if (pc !== undefined && !(pc.fly === true && (kd === BORDER || kd === TEXT))) {
+          if (pc.ch) (pc.lvl !== undefined ? artInk[pc.lvl] : pc.fly === 'track' ? ink.track : pc.fly ? ink.fly : ink.post).push(pc.ch, x, y);
+          continue;
+        }
+        if (kd === BORDER) {
+          const on = reading && r >= reading.r0 - 1 && r <= reading.r1 + 1 && c >= reading.c0 - 1 && c <= reading.c1 + 1;
+          (on ? ink.active : ink.border).push(chr[i], x, y);
+          continue;
+        }
+        if (kd === TEXT) {
+          const b = boxes[cellBox[i]], on = cellBox[i] === snapped;
+          if (chr[i] !== ' ') (b.title ? (on ? ink.titleActive : ink.title) : (on ? ink.active : ink.link)).push(chr[i], x, y);
+          continue;
+        }
+        if (kd === PAD && cellBox[i] === snapped) continue;   // black padding around a snapped label
+        const v = field(c, r, t), g = glow[i];
+        const dense = Math.min(1, v + g * 0.6);              // lit cells get denser glyphs too
+        const ch = RAMP[Math.min(RAMP.length - 1, Math.floor(dense * RAMP.length))];
+        if (ch === ' ') continue;
+        const sv = Math.min(1, Math.max(0, v + shade[i] * SHADE_JITTER));   // glyph from v, ink slightly varied
+        buckets[Math.round(sv * (LEVELS - 1)) * LEVELS + Math.round(g * (LEVELS - 1))].push(ch, x, y);
+      }
+    }
+    const draw = (list, fill, font) => {
+      if (!list.length) return;
+      ctx.font = font; ctx.fillStyle = fill;
+      for (let i = 0; i < list.length; i += 3) ctx.fillText(list[i], list[i + 1], list[i + 2]);
+    };
+    for (let k = 0; k < buckets.length; k++) draw(buckets[k], styles[k], FONT);
+    draw(ink.border, INK_BORDER, FONT);
+    draw(ink.link, INK_LINK, FONT_BOLD);       // post titles and "blog:" are bold
+    draw(ink.active, INK_ACTIVE, FONT_BOLD);
+    draw(ink.title, INK_TITLE, FONT_BOLD);
+    draw(ink.titleActive, INK_ACTIVE, FONT_BOLD);
+    draw(ink.hint, styles[LEVELS - 1], FONT);
+    draw(ink.post, INK_POST, FONT);
+    for (let l = 0; l < LEVELS; l++) draw(artInk[l], ART_INK[l], FONT);
+    draw(ink.track, INK_BORDER, FONT);
+    drawImages(now);
+    draw(ink.fly, INK_FLY, FONT_BOLD);
+    const busy = now - lastInput < ACTIVE_MS || (post && (post.state === 'out' || now - post.t0 < post.animEnd));
+    if (busy) rafId = requestAnimationFrame(frame);
+    else if (!reduceMotion) timerId = setTimeout(() => { if (!document.hidden) rafId = requestAnimationFrame(frame); }, 1000 / IDLE_FPS);
+  }
+
+  const track = e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; };
+  window.addEventListener('pointermove', track, { passive: true });
+  window.addEventListener('pointerdown', track, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => { mouse.active = false; });
+  window.addEventListener('blur', () => { mouse.active = false; });
+  window.addEventListener('resize', resize);
+  for (const ev of ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'touchstart', 'touchmove', 'keydown', 'click', 'resize', 'blur'])
+    window.addEventListener(ev, wake, { passive: true });
+  document.documentElement.addEventListener('pointerleave', wake);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timerId); else wake(); });
+  // click a post title: it flies onto the board. click it again, "my blog:", Esc or "<--" (phones) to close
+  canvas.addEventListener('click', e => {
+    if (onBack(e.clientX, e.clientY)) {
+      if (post && post.overlay) closePost(); else location.href = BACK_HREF;
+      return;
+    }
+    if (onScrollBar(e.clientX, e.clientY)) return;           // handled by the scroll-bar drag below
+    const im = imageAt(e.clientX, e.clientY);
+    if (im) { window.open(im.src, '_blank', 'noopener'); return; }   // full-size picture in a new tab
+    if (post && post.overlay) return;                        // bar is hidden; only the arrow / Esc close it
+    const k = snapAt(e.clientX, e.clientY);
+    if (k < 0) return;
+    if (boxes[k].href) openPost(k);
+    else if (boxes[k].title) closePost();
+  });
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') closePost(); });
+  const scrollBy = n => { if (post && post.state === 'in') post.scroll = Math.max(0, Math.min(post.maxScroll, post.scroll + n)); };
+  let wheelAcc = 0;                                          // accumulate small trackpad deltas into whole rows
+  window.addEventListener('wheel', e => {
+    wheelAcc += e.deltaY * (e.deltaMode === 1 ? CELL_H : e.deltaMode === 2 ? innerHeight : 1);
+    const n = Math.trunc(wheelAcc / WHEEL_PX_PER_ROW);
+    if (n) { scrollBy(n); wheelAcc -= n * WHEEL_PX_PER_ROW; }
+  }, { passive: true });
+  // scroll bar: click or drag anywhere on it (a column either side counts, so it's easy to grab)
+  const onScrollBar = (x, y) => post && post.state === 'in' && post.maxScroll > 0
+    && Math.abs(Math.floor(x / CELL_W) - post.barCol) <= 1 && y >= post.r0 * CELL_H && y < (post.r1 + 1) * CELL_H;
+  const scrollToY = y => { post.scroll = Math.round(Math.max(0, Math.min(1, (y / CELL_H - post.r0) / Math.max(1, post.view - 1))) * post.maxScroll); };
+  let barDrag = false;
+  canvas.addEventListener('pointerdown', e => { if (onScrollBar(e.clientX, e.clientY)) { barDrag = true; scrollToY(e.clientY); } });
+  window.addEventListener('pointermove', e => { if (barDrag && post) scrollToY(e.clientY); }, { passive: true });
+  window.addEventListener('pointerup', () => { barDrag = false; });
+  let dragY = null;
+  window.addEventListener('touchstart', e => { dragY = e.touches[0].clientY; }, { passive: true });
+  window.addEventListener('touchmove', e => {
+    if (dragY === null || barDrag) return;
+    const d = Math.trunc((dragY - e.touches[0].clientY) / CELL_H);
+    if (d) { scrollBy(d); dragY -= d * CELL_H; }
+  }, { passive: true });
+  window.addEventListener('touchend', () => { dragY = null; }, { passive: true });
+
+  // wait for Fira Code before the first frame so nothing flashes in a fallback font (give up after 3s)
+  const fontsReady = Promise.all([FONT, FONT_BOLD].map(f => document.fonts.load(f, 'A↓')));
+  Promise.race([fontsReady, new Promise(r => setTimeout(r, 3000))]).catch(() => {}).then(() => {
+    resize();
+    wake();
+    const k = boxes.findIndex(b => b.href && '#' + slug(b.href) === location.hash);   // deep link: blog/#qa-hackathon
+    if (k >= 0) openPost(k);
+  });
+})();
+</script>
 </body>
 </html>

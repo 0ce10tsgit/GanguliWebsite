@@ -1,6 +1,6 @@
 {
   "board": {
-    "project": "Oyon Ganguli's project space (my real kanban tracker is private)",
+    "project": "Some of my projects (my real kanban is private)",
     "projectKey": "OG",
     "name": "OG board",
     "author": "0ce10tsgit",
@@ -9,71 +9,34 @@
   },
   "columns": [
     {
-      "id": "shelved",
-      "title": "Shelved until I have more time",
-      "cards": [
-        {
-          "title": "Compiler that runs a BrainF*ck interpreter",
-          "type": "story",
-          "priority": "low",
-          "labels": ["python", "compilers"],
-          "url": "https://github.com/0ce10tsgit/wierd_lang"
-        },
-        {
-          "title": "Write floatmath, an NPM-style script, while learning Node",
-          "type": "task",
-          "priority": "lowest",
-          "labels": ["javascript"],
-          "url": "https://github.com/0ce10tsgit/floatmath"
-        }
-      ]
-    },
-    {
       "id": "coursework",
       "title": "Coursework",
       "cards": [
         {
-          "title": "B.S. Information Technology and Web Science, RPI '29",
-          "type": "epic",
+          "title": "Git Fieri: Git style collaborative cookbook",
+          "type": "story",
           "priority": "medium",
-          "labels": ["school"]
+          "labels": ["ITWS 1100", "term project", "php", "mysql", "azure"]
         },
         {
-          "title": "Finish Terraform deployment for secure AWS e-commerce architecture",
+          "title": "Archive 4 All: crowdsourced back exam archive",
+          "type": "story",
+          "priority": "medium",
+          "labels": ["ITWS 2110", "term project", "laravel", "LAMP", "docker"]
+        },
+        {
+          "title": "MESS: ESP32 mesh sensor network + server aggregator, Express + React dashboard",
           "type": "story",
           "priority": "high",
-          "labels": ["cloud-engineering", "ITWS-4961"]
-        },
-        {
-          "title": "GitFieri: git-style branching cookbook app on Azure",
-          "type": "story",
-          "priority": "medium",
-          "labels": ["php", "cloud-engineering"]
+          "labels": ["embedded", "backend", [{ "text": "RCOS", "url": "https://rcos.io" }, " × Western Digital"], "FOSS"],
+          "url": "https://github.com/AavanVadiwala/MESS-RCOS"
         },
         {
           "title": "RideLink: FastAPI carpooling app with proximity matching",
           "type": "story",
           "priority": "medium",
-          "labels": ["backend", "python"],
+          "labels": ["backend", "python", "fastapi", "postgresql", { "text": "RCOS", "url": "https://rcos.io" }, "FOSS"],
           "url": "https://github.com/bhoomipatni/RideLink"
-        }
-      ]
-    },
-    {
-      "id": "ai",
-      "title": "AI tooling",
-      "cards": [
-        {
-          "title": "Texting chatbot: QLoRA fine-tunes of Qwen3 on my own messages",
-          "type": "story",
-          "priority": "medium",
-          "labels": ["python", "AI"]
-        },
-        {
-          "title": "Convert home gaming PC into dual-boot Ubuntu AI server",
-          "type": "task",
-          "priority": "low",
-          "labels": ["linux", "cloud-engineering"]
         }
       ]
     },
@@ -82,64 +45,121 @@
       "title": "Professional",
       "cards": [
         {
-          "title": "Land a Summer 2027 software engineering internship",
-          "type": "epic",
-          "priority": "highest",
-          "labels": ["embedded", "full-stack", "QA", "cloud"],
-          "url": "mailto:ganguo@rpi.edu"
-        },
-        {
-          "title": "Software QA Intern at Brooks Automation (remote, part-time)",
-          "type": "epic",
+          "title": "Brooks Automation ETL Pipeline: Automated CI results filing and triaging, saved 8hrs",
+          "type": "story",
           "priority": "high",
-          "labels": ["python", "hardware-in-the-loop", "CI"],
-          "url": "https://www.brooks.com/solutions/vacuum-automation/"
+          "labels": ["pipelines", "python", "SQA"]
         },
         {
-          "title": "Automate regression triage so failures file their own reports",
-          "type": "task",
-          "priority": "medium",
-          "labels": ["python", "QA"]
+          "title": "Brooks Automation Dev tools: Overhauled log parsing and developer tooling",
+          "type": "story",
+          "priority": "high",
+          "labels": []
         },
         {
-          "title": "Why Hire Me? (the PR)",
-          "type": "task",
-          "priority": "medium",
-          "labels": ["pitch"],
-          "url": "../pitch/pitch.html"
+          "title": "Brooks Automation: AI analytics/coverage pipeline + Integration project",
+          "type": "story",
+          "priority": "high",
+          "labels": []
         },
         {
-          "title": "Build this website",
-          "type": "task",
+          "title": "ganguli.dev: portfolio, blog and other stuff",
+          "type": "story",
           "priority": "medium",
-          "labels": ["full-stack"],
+          "labels": ["full-stack", "PHP"],
           "url": "https://github.com/0ce10tsgit/GanguliWebsite"
         }
       ]
     },
     {
       "id": "proud",
-      "title": "Extra proud of",
+      "title": "Passion projects",
       "cards": [
+        {
+          "title": "Productivity Machine: ramble todos into a handset and a kiosk keeps you on track",
+          "type": "story",
+          "priority": "high",
+          "labels": ["Raspberry Pi", "agentic"],
+          "links": [{ "url": "../blog/#standin", "text": "Writeup" }],
+          "description": "Raspberry Pi + kiosk display + wired phone handset. Ramble into the handset about what you need to do, and the kiosk keeps you on track while you do it."
+        },
+        {
+          "title": "Texting chatbot: QLoRA fine-tunes of Qwen3 on my own messages",
+          "type": "story",
+          "priority": "medium",
+          "labels": ["python", "AI"],
+          "links": [{ "url": "../blog/#standin", "text": "Writeup" }]
+        },
         {
           "title": "Cloudbreakers: Best Game Hack, HackRPI 2026",
           "type": "story",
           "priority": "high",
-          "labels": ["backend", "AI", "CI/CD"],
-          "url": "https://github.com/Julesc27/hackrpi-hackathon-Cloudbreakers"
+          "labels": ["backend", "agentic", "CI/CD"],
+          "url": "https://github.com/Julesc27/hackrpi-hackathon-Cloudbreakers",
+          "links": [{ "url": "https://lnkd.in/p/g-qpSjwm", "text": "Writeup" }]
         },
         {
-          "title": "Brooks ETL pipeline: auto-fill test matrix from ~10K weekly CI results",
+          "title": "Smart-grep: rapid RAG for smarter search",
           "type": "story",
-          "priority": "high",
-          "labels": ["python", "data"]
+          "priority": "low",
+          "labels": ["VERY WIP", "RAG", "AI", "learning project"],
+          "description": "Rapid RAG for smarter search. A learning project."
+        }
+      ]
+    },
+    {
+      "id": "old-learning",
+      "title": "Old learning projects (4+ yrs)",
+      "cards": [
+        {
+          "title": "Turing-complete compiler I wrote in high school (runs a BrainF*ck interpreter)",
+          "type": "story",
+          "priority": "low",
+          "labels": ["python", "compilers"],
+          "url": "https://github.com/0ce10tsgit/wierd_lang",
+          "links": [{ "url": "../compiler/", "text": "Web IDE" }]
         },
         {
-          "title": "MESS: ESP32 mesh sensor network, Express + React dashboard",
+          "title": "floatmath: an attempt to make floating-point math correct",
+          "type": "task",
+          "priority": "lowest",
+          "labels": ["javascript"],
+          "url": "https://github.com/0ce10tsgit/floatmath",
+          "description": "An NPM-style script that tries to correct floating-point math errors (like 0.1 + 0.2), written while learning Node."
+        },
+        {
+          "title": "Google Snake in Google Sheets: my first project ever",
           "type": "story",
-          "priority": "high",
-          "labels": ["embedded", "backend", "RCOS"],
-          "url": "https://github.com/AavanVadiwala/MESS-RCOS"
+          "priority": "low",
+          "labels": ["javascript", "Google Apps Script"],
+          "url": "https://github.com/0ce10tsgit/snake-spreadsheets",
+          "description": "A working Google Snake game written in Google Apps Script that runs in Google Sheets, using cell colors as the display. Written in 8th grade when I had no idea what I was doing."
+        },
+        {
+          "title": "Sandbox game with block breaking and building",
+          "type": "story",
+          "priority": "low",
+          "labels": ["javascript", "game development"],
+          "url": "https://github.com/0ce10tsgit/SandBoxGame",
+          "description": "Playing around with web dev: a sandbox game with block breaking and creation, made with Phaser 3."
+        }
+      ]
+    },
+    {
+      "id": "future",
+      "title": "Future",
+      "cards": [
+        {
+          "title": "More than I have free time for",
+          "type": "story",
+          "priority": "low",
+          "labels": []
+        },
+        {
+          "title": "or your next project? :)))",
+          "type": "story",
+          "priority": "low",
+          "labels": []
         }
       ]
     }
