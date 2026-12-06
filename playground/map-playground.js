@@ -65,6 +65,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     shineAmount: 0.08,
     shineSharpness: 8,
     waveSmoothing: 0.5,
+    hexColorHoldMs: 32,
     oceanColor: '#00040f',
     bgTriangles: true,
     unmatchedToBackground: true,
@@ -130,6 +131,7 @@ const LIMITS = Object.freeze({
     shineAmount: { min: 0, max: 0.5, step: 0.005 },
     shineSharpness: { min: 1, max: 40, step: 0.5 },
     waveSmoothing: { min: 0, max: 1, step: 0.01 },
+    hexColorHoldMs: { min: 0, max: 200, step: 1 },
     fogDensity: { min: 0, max: 0.03, step: 0.0005 },
     cloudCoverage: { min: 0, max: 1, step: 0.01 },
     cloudSoftness: { min: 0.02, max: 0.5, step: 0.01 },
@@ -212,6 +214,7 @@ const CONTROL_GROUPS = [
             { key: 'shineAmount', label: 'Shine', help: 'highlight on the wave peak' },
             { key: 'shineSharpness', label: 'Shine sharpness', help: 'higher means a thinner peak band' },
             { key: 'waveSmoothing', label: 'Anti-stutter', help: '0 = whole hexes step, 1 = smooth sweep' },
+            { key: 'hexColorHoldMs', label: 'Color hold (ms)', help: 'minimum time between wave color updates; 0 updates every frame' },
         ],
     },
     {
@@ -398,7 +401,7 @@ const HEX_KEYS = new Set([
     'oceanHexes', 'hexSize', 'hexAmount', 'hexSpeed', 'waveLength', 'hexJitter', 'shineAmount', 'shineSharpness', 'waveSmoothing',
     'bgTriangles', 'triSize', 'triAmount', 'triEdge', 'triEdgeAmount',
 ]);
-const DISPLAY_ONLY_KEYS = new Set(['oceanColor', 'unmatchedToBackground', 'waterDespeckle', 'fogOn', 'fogColor', 'fogDensity', ...CLOUD_KEYS, ...SUNRISE_KEYS, ...HEX_KEYS]);
+const DISPLAY_ONLY_KEYS = new Set(['oceanColor', 'hexColorHoldMs', 'unmatchedToBackground', 'waterDespeckle', 'fogOn', 'fogColor', 'fogDensity', ...CLOUD_KEYS, ...SUNRISE_KEYS, ...HEX_KEYS]);
 
 function updateSetting(key, rawValue, type) {
     if (type === 'checkbox') {
@@ -2476,7 +2479,7 @@ const SUN_ELEVATION = Math.atan(1 / SUNRISE_SHADOW_LENGTH);
 const SUN_DIRECTION = new THREE.Vector3(Math.cos(SUN_ELEVATION), Math.sin(SUN_ELEVATION), 0); // toward the sun: east, up
 const UI_LIFT_PX = 10;
 const UI_SHADOW_MAX_PX = 26;
-const UI_SHADOW_INTERVAL_MS = 500;
+const UI_SHADOW_INTERVAL_MS = 250;
 const _sunInView = new THREE.Vector3();
 let lastUiShadowMs = -Infinity;
 
@@ -2540,7 +2543,9 @@ let lastFrameMs = performance.now();
         stepAcc = 0;
     }
 
-    hexUniforms.uTime.value = nowMs / 1000;
+    if (nowMs - hexUniforms.uTime.value * 1000 >= settings.hexColorHoldMs) {
+        hexUniforms.uTime.value = nowMs / 1000;
+    }
     updateClouds(dtMs / 1000);
     controls.update(dtMs / 1000);
     updateUiShadow(nowMs);

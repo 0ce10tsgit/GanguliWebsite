@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OG board</title>
+  <title>Some Projects | Oyon Ganguli</title>
   <link rel="icon" type="image/png" href="../image.png">
   <link rel="stylesheet" href="https://ds-cdn.prod-east.frontend.public.atl-paas.net/assets/font-rules/v6/atlassian-fonts.css">
   <style>
@@ -1998,9 +1998,60 @@ html[data-theme~="motion:motion"], [data-subtree-theme][data-theme~="motion:moti
     .card-labels { display: inline; white-space: normal; }
     .card-label-link { position: relative; z-index: 2; pointer-events: auto; color: var(--ds-link, #669df1); text-decoration: none; }
     .card-label-link:hover { text-decoration: underline; }
+    @media (max-width: 600px), (max-width: 63.99rem) and (pointer: coarse) {
+      /* Let the document scroll instead of nesting a card scroller inside a wide board. */
+      html, body { height: auto; overflow: visible; }
+      #arij-brand { display: flex; position: static; width: fit-content; }
+      #unsafe-design-system-page-layout-root, #jira-page-layout-main,
+      #jira-page-layout-main div:has(#board-columns) { display: contents; }
+      #jira-page-layout-side-nav, [data-testid="page-layout.aside"],
+      #ak-project-view-navigation, #jira-page-layout-main div:has(> div > [data-vc="business-board-container"]) > div:not(:has(#board-columns)) { display: none; }
+      #board-columns { display: grid; grid-auto-flow: row; grid-template: none / minmax(0, 1fr); width: auto; height: auto; padding: 0 12px 24px; }
+      [data-vc="business-board-column"] { width: 100%; max-height: none; }
+      [data-vc="business-board-column"] [data-testid="board.content.cell.scroll-container"] { overflow: visible; }
+      .card-link-btn { min-height: 24px; }
+    }
   </style>
 </head>
 <body>
+<noscript><style>#project-fallback { position: fixed; inset: 0; z-index: 9999; overflow: auto; padding: 1rem; color: #eee; background: #161719 }</style><main id="project-fallback">
+<!-- generated projects:start -->
+<h1>Some Projects</h1>
+<h2>Coursework</h2>
+<ul>
+<li>Git Fieri: Git style collaborative cookbook</li>
+<li>Archive 4 All: crowdsourced back exam archive</li>
+<li>MESS: ESP32 mesh sensor network + server aggregator, Express + React dashboard</li>
+<li>RideLink: FastAPI carpooling app with proximity matching</li>
+</ul>
+<h2>Professional</h2>
+<ul>
+<li>Brooks Automation ETL Pipeline: Automated CI results filing and triaging, saved 8hrs</li>
+<li>Brooks Automation Dev tools: Overhauled log parsing and developer tooling</li>
+<li>Brooks Automation: AI analytics/coverage pipeline + Integration project</li>
+<li>ganguli.dev: portfolio, blog and other stuff</li>
+</ul>
+<h2>Passion projects</h2>
+<ul>
+<li>Productivity Machine: ramble todos into a handset and a kiosk keeps you on track<p>Raspberry Pi + kiosk display + wired phone handset. Ramble into the handset about what you need to do, and the kiosk keeps you on track while you do it.</p></li>
+<li>Texting chatbot: QLoRA fine-tunes of Qwen3 on my own messages</li>
+<li>Cloudbreakers: Best Game Hack, HackRPI 2026</li>
+<li>Smart-grep: rapid RAG for smarter search<p>Rapid RAG for smarter search. A learning project.</p></li>
+</ul>
+<h2>Old learning projects (4+ yrs)</h2>
+<ul>
+<li>Turing-complete compiler I wrote in high school (runs a BrainF*ck interpreter)</li>
+<li>floatmath: an attempt to make floating-point math correct<p>An NPM-style script that tries to correct floating-point math errors (like 0.1 + 0.2), written while learning Node.</p></li>
+<li>Google Snake in Google Sheets: my first project ever<p>A working Google Snake game written in Google Apps Script that runs in Google Sheets, using cell colors as the display. Written in 8th grade when I had no idea what I was doing.</p></li>
+<li>Sandbox game with block breaking and building<p>Playing around with web dev: a sandbox game with block breaking and creation, made with Phaser 3.</p></li>
+</ul>
+<h2>Future</h2>
+<ul>
+<li>More than I have free time for</li>
+<li>or your next project? :)))</li>
+</ul>
+<!-- generated projects:end -->
+</main></noscript>
 <a id="arij-brand" href="../index.html" title="Back to home"><svg class="back-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><svg height="24" width="24" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" fill-rule="evenodd" clip-rule="evenodd" stroke-linejoin="round" stroke-miterlimit="2"><path d="M0 128C0 57.312 57.312 0 128 0h256.001c70.688 0 128 57.312 128 128v256.001c0 70.688-57.312 128-128 128h-256C57.311 512.002 0 454.69 0 384.002v-256z" fill="#e64f4f" fill-rule="nonzero"/><path d="M189.544 324.041H160.69c-43.51 0-74.72-24.483-74.72-60.321h155.115c8.043 0 13.248 5.241 13.248 12.677V419.77c-38.784 0-64.79-28.853-64.79-69.07V324.04zm76.608-71.245h-28.843c-43.51 0-74.73-24.043-74.73-59.89h155.125c8.043 0 13.718 4.81 13.718 12.236v143.373c-38.785 0-65.27-28.843-65.27-69.061v-26.658zm77.088-70.815h-28.842c-43.51 0-74.731-24.483-74.731-60.321h155.125c8.043 0 13.248 5.241 13.248 12.237v143.372c-38.784 0-64.8-28.853-64.8-69.06V181.98z" fill="#fff" fill-rule="nonzero"/></svg>Arij</a>
 
 <div class="_3iDTPbgBM8 _4kiQYAWP8C _3NN0tOsKlt _2iEGP28wUV _0ca6V72ulg _2xgI2Ymk5d _2yz9PXk6i4 _4cQPhCuAep _2dnLWx2dcB _1h2oUBk6i4 _1YDlQuSe0G _2n3o1pOJYR _218Et2NyYk _4h7pBlNUqc _2hINZgB6f5 _41uphlB6f5 _3cypjiOiJt" id="unsafe-design-system-page-layout-root" data-testid="page-layout.root"><style>

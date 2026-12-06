@@ -16,7 +16,12 @@
 </head>
 <body>
 <canvas id="ascii" aria-hidden="true"></canvas>
-<nav class="sr-only" id="sr-nav" aria-label="Blog posts"></nav>
+<noscript><style>#ascii { display: none } #sr-nav { position: static; width: auto; height: auto; clip: auto; white-space: normal; padding: 1rem } #sr-nav a { display: block; color: white; margin-bottom: 1rem }</style></noscript>
+<nav class="sr-only" id="sr-nav" aria-label="Blog posts">
+  <a href="qa-hackathon/">my inner QA engineer wakes up at a hackathon,<br>and helps win us best game??</a>
+  <a href="kiosk-whiteboard/">I like the idea of a whiteboard but hate markers,<br>so I bought an old kiosk and a handset</a>
+  <a href="duplicating-myself/">adventures trying to clone my texting style<br>and learning ML at the same time</a>
+</nav>
 <script>
 // Everything (background, bar, labels, hints) is drawn into ONE character grid on one canvas.
 (() => {
@@ -24,11 +29,10 @@
   const TITLE = 'my blog:';
   const TITLE_FILE = 'posts/standin.txt';    // shown when the title box is clicked; ascii art, kept exactly as drawn
   // text: a string or an array of lines (the box label). file: the post, a plain .txt in posts/
-  const ITEMS = [
-    { text: ['my inner QA engineer wakes up at a hackathon,', 'and helps win us best game??'], file: 'posts/qa-hackathon.txt' },
-    { text: ['I like the idea of a whiteboard but hate markers,', 'so I bought an old kiosk and a handset'], file: 'posts/kiosk-whiteboard.txt' },
-    { text: ['adventures trying to clone my texting style', 'and learning ML at the same time'], file: 'posts/duplicating-myself.txt' },
-  ];
+  const ITEMS = Array.from(document.querySelectorAll('#sr-nav a'), a => ({
+    text: Array.from(a.childNodes).filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent),
+    file: `posts/${a.getAttribute('href').replace(/\/$/, '')}.txt`,
+  }));
 
   // ---------- grid & background ----------
   const CELL_W = 9, CELL_H = 16;             // character grid (CSS px); Fira Code 13px is ~7.8px wide
@@ -210,9 +214,6 @@
     return bottom;
   }
 
-  // keyboard & screen-reader access to the links drawn on the canvas
-  document.getElementById('sr-nav').innerHTML = ITEMS
-    .map(it => `<a href="${it.file}">${[].concat(it.text).join(' ').replace(/[&<>"]/g, '')}</a>`).join('');
 
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);

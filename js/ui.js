@@ -1,7 +1,7 @@
 import { FALLBACK_LOCATION, fetchVisitorLocation } from './location.js';
 import { run, toggleDiagnostics, toggleRoadDebug } from './map-scene.js';
 
-const cityInfoBtn = document.getElementById('city-info-btn');
+const cityInfoBtn = document.getElementById('city-info-control');
 const cityTooltip = document.getElementById('city-tooltip');
 const cityLabel = document.getElementById('city');
 const debugToggle = document.getElementById('debug-toggle');
@@ -37,7 +37,7 @@ cityInfoBtn.addEventListener('click', () => {
 });
 
 document.addEventListener('click', (event) => {
-    if (event.target !== cityInfoBtn) cityTooltip.classList.remove('visible');
+    if (!cityInfoBtn.contains(event.target)) cityTooltip.classList.remove('visible');
 });
 
 debugToggle.addEventListener('click', toggleDiagnostics);

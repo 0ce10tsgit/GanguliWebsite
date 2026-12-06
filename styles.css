@@ -22,19 +22,30 @@ body { background: #000; overflow: hidden; font-family: Arial, sans-serif; }
         drop-shadow(calc(var(--shadow-x) * 2px) calc(var(--shadow-y) * 2px) 6px rgba(0,0,0,0.3));
 }
 .ui-plate-btn {
-    display: inline-flex;
-    pointer-events: all;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin: -10px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    pointer-events: auto;
+}
+.ui-plate-btn > span {
     filter: drop-shadow(calc(var(--shadow-x) * 6px) calc(var(--shadow-y) * 6px) 0 rgba(0,0,0,0.45))
         drop-shadow(calc(var(--shadow-x) * 2px) calc(var(--shadow-y) * 2px) 6px rgba(0,0,0,0.3));
     transform: translate(0, 0);
     transition: filter 0.12s, transform 0.12s;
 }
-.ui-plate-btn:hover {
+.ui-plate-btn:hover > span {
     filter: drop-shadow(calc(var(--shadow-x) * 2px) calc(var(--shadow-y) * 2px) 0 rgba(0,0,0,0.45))
         drop-shadow(calc(var(--shadow-x) * 1px) calc(var(--shadow-y) * 1px) 3px rgba(0,0,0,0.35));
     transform: translate(calc(var(--shadow-x) * 4px), calc(var(--shadow-y) * 4px));
 }
-.ui-plate-btn:active {
+.ui-plate-btn:active > span {
     filter: drop-shadow(0 0 0 rgba(0,0,0,0.45));
     transform: translate(calc(var(--shadow-x) * 6px), calc(var(--shadow-y) * 6px));
 }
@@ -68,9 +79,9 @@ body { background: #000; overflow: hidden; font-family: Arial, sans-serif; }
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: background 0.2s, color 0.2s;
+    transition: background 0.2s, color 0.2s, transform 0.12s, filter 0.12s;
 }
-#city-info-btn:hover {
+.ui-plate-btn:hover #city-info-btn {
     background: rgba(150, 150, 158, 0.75);
     color: #fff;
 }
@@ -137,39 +148,38 @@ body { background: #000; overflow: hidden; font-family: Arial, sans-serif; }
     filter: drop-shadow(0 0 0 rgba(0,0,0,0.45));
     transform: translate(calc(var(--shadow-x) * 6px), calc(var(--shadow-y) * 6px));
 }
-#bottom-bar .dining-btn .btn-face {
-    color: #fff8e8;
-    background: rgba(38, 27, 18, 0.92);
-    border: 1px solid #ffc857;
-    box-shadow: inset 0 0 0 1px rgba(16, 10, 5, 0.7);
+#bottom-bar .dining-btn .btn-face,
+#right-panel .info {
+    color: #30271c;
+    background: #e2c992 url("assets/aged-paper.webp") repeat 0 0 / 384px 160px;
+    border: 1px solid #9d8057;
+    box-shadow: inset 0 0 8px rgba(108, 70, 28, 0.24);
 }
-#bottom-bar .dining-btn:hover .btn-face {
-    color: #2b1d0a;
-    background: rgba(255, 200, 87, 0.97);
-    border-color: #fff0b3;
-    box-shadow: 0 0 18px rgba(255, 200, 87, 0.38), inset 0 0 0 1px rgba(255, 240, 179, 0.55);
+#bottom-bar .dining-btn:nth-child(2n) .btn-face { background-position: 113px 47px; }
+#bottom-bar .dining-btn:nth-child(3n) .btn-face { background-position: 59px 98px; }
+#bottom-bar .dining-btn:is(:hover, :focus-visible) .btn-face {
+    border-color: #bc4935;
+    box-shadow: inset 0 0 0 1px #bc4935;
 }
 #bottom-bar .dining-btn:focus-visible {
-    outline: 3px solid #fff0b3;
+    outline: 3px solid #eae5d8;
     outline-offset: 4px;
 }
-/* the other landing text boxes use the bottom-bar button scheme: dark brown face, cream text, gold edge */
+/* Landing info plates: dark brown face, cream text, gold edge. */
 #top-bar h1,
-#top-bar #city,
-#right-panel .info {
+#top-bar #city {
     color: #fff8e8;
     background: rgba(38, 27, 18, 0.92);
     border: 1px solid #ffc857;
     box-shadow: inset 0 0 0 1px rgba(16, 10, 5, 0.7);
 }
-#right-panel .name { color: #fff8e8; }
-#right-panel .title { color: rgba(255, 248, 232, 0.78); }
+
 #city-info-btn {
     color: #fff8e8;
     background: rgba(38, 27, 18, 0.92);
     border: 1px solid #ffc857;
 }
-#city-info-btn:hover {
+.ui-plate-btn:hover #city-info-btn {
     color: #2b1d0a;
     background: rgba(255, 200, 87, 0.97);
     box-shadow: 0 0 12px rgba(255, 200, 87, 0.38);
@@ -194,20 +204,18 @@ body { background: #000; overflow: hidden; font-family: Arial, sans-serif; }
 #right-panel img {
     width: 72px; height: 72px; border-radius: 50%;
     object-fit: cover; border: none;
-    box-shadow: 0 0 0 2px rgba(255,255,255,0.85), 0 2px 10px rgba(0,0,0,0.35);
+    box-shadow: 0 0 0 2px #9d8057, 0 2px 10px rgba(0,0,0,0.35);
 }
 #right-panel .info {
     display: flex; flex-direction: column; gap: 4px;
-    background: rgba(100, 100, 106, 0.55);
-    backdrop-filter: blur(6px);
     clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 16px 100%, 0 50%);
     padding: 10px 26px;
 }
 #right-panel .name {
-    color: #fff; font-size: 22px; font-weight: bold;
+    font-size: 22px; font-weight: bold;
 }
 #right-panel .title {
-    color: #ddd; font-size: 13px;
+    font-size: 13px;
 }
 @media (max-width: 600px) {
     #top-bar { padding: 12px 16px; gap: 10px; }
@@ -217,6 +225,7 @@ body { background: #000; overflow: hidden; font-family: Arial, sans-serif; }
     #top-bar h1 { font-size: 28px; padding: 4px 20px; }
     #top-bar #city { font-size: 16px; padding: 6px 20px; }
     #city-info-btn { width: 32px; height: 32px; font-size: 16px; }
+    .ui-plate-btn { margin: -6px; }
     #right-panel { top: 68px; left: 16px; right: 16px; gap: 12px; }
     #right-panel img { width: 52px; height: 52px; flex-shrink: 0; }
     #right-panel .info { padding: 8px 22px; min-width: 0; }
@@ -238,10 +247,10 @@ body { background: #000; overflow: hidden; font-family: Arial, sans-serif; }
 /* blurring the live WebGL canvas behind every plate is very expensive on touch devices */
 @media (pointer: coarse) {
     #top-bar h1, #top-bar #city, #city-info-btn,
-    .dining-btn .btn-face, #right-panel .info {
+    .dining-btn .btn-face {
         backdrop-filter: none;
         background: rgba(70, 70, 76, 0.82);
     }
-    #top-bar h1, #top-bar #city, #city-info-btn, #right-panel .info { background: rgba(38, 27, 18, 0.92); }
+    #top-bar h1, #top-bar #city, #city-info-btn { background: rgba(38, 27, 18, 0.92); }
     .dining-btn:hover .btn-face { background: rgba(90, 90, 98, 0.9); }
 }

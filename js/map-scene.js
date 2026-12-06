@@ -66,6 +66,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     shineAmount: 0.08,
     shineSharpness: 8,
     waveSmoothing: 0.5,
+    hexColorHoldMs: 32,
     oceanColor: '#00040f',
     bgTriangles: true,
     unmatchedToBackground: true,
@@ -1783,7 +1784,7 @@ const SUN_ELEVATION = Math.atan(1 / SUNRISE_SHADOW_LENGTH);
 const SUN_DIRECTION = new THREE.Vector3(Math.cos(SUN_ELEVATION), Math.sin(SUN_ELEVATION), 0); // toward the sun: east, up
 const UI_LIFT_PX = 10;
 const UI_SHADOW_MAX_PX = 26;
-const UI_SHADOW_INTERVAL_MS = 500;
+const UI_SHADOW_INTERVAL_MS = 250;
 const _sunInView = new THREE.Vector3();
 let lastUiShadowMs = -Infinity;
 
@@ -1847,7 +1848,9 @@ let lastFrameMs = performance.now();
         stepAcc = 0;
     }
 
-    hexUniforms.uTime.value = nowMs / 1000;
+    if (nowMs - hexUniforms.uTime.value * 1000 >= settings.hexColorHoldMs) {
+        hexUniforms.uTime.value = nowMs / 1000;
+    }
     updateClouds(dtMs / 1000);
     controls.update(dtMs / 1000);
     updateUiShadow(nowMs);
