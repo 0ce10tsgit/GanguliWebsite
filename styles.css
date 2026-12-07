@@ -3,7 +3,7 @@
    shadows' direction and length follow the sun; other pages keep straight down. */
 :root { --accent: #e64f4f; --shadow-x: 0; --shadow-y: 1; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
-body { background: #000; overflow: hidden; font-family: Arial, sans-serif; }
+body { background: #000; overflow: hidden; font-family: 'Signika', Arial, sans-serif; }
 #container { width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
 #status { display: none; }
 #map-loading ~ #top-bar,
