@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&display=block">
     <style>
-        html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+        html, body { margin: 0; height: 100%; background: #01080f; overflow: hidden; }
         #ascii { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
         .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     </style>
@@ -39,8 +39,6 @@
   const FAMILY = "'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"; // forced: Fira Code
   const FONT = `13px ${FAMILY}`, FONT_BOLD = `bold 13px ${FAMILY}`;
   const RAMP = ' .,:;-~=+*x#%@';             // sparse -> dense
-  const GREY_LIGHT = 0x11, GREY_DARK = 0x4b; // resting ink range on black (faint -> brighter)
-  const LIT = 231;                           // ink of a fully lit character
   const LEVELS = 16;                         // colour buckets, keeps fillStyle changes cheap
   const SHADE_JITTER = 0.14;                 // per-character shading variation (0 = smooth gradient only)
 
@@ -62,7 +60,14 @@
     { barRow: 3, padX: 2, padY: 0, lineGap: 1, groupGap: 2 },
     { barRow: 3, padX: 1, padY: 0, lineGap: 0, groupGap: 2 },
   ];
-  const INK_BORDER = '#8a8a8a', INK_TITLE = '#e7e7e7', INK_LINK = '#bdbdbd', INK_ACTIVE = '#ffffff';
+  // ---------- colours (ocean) ----------
+  //   bg: background; restLo/restHi: resting background ink range; lit: fully lit ink;
+  //   artDark/artLight: ascii-art ramp ends; the rest are flat inks
+  const theme = { bg: '#01080f', restLo: '#071a2a', restHi: '#14476b', lit: '#7fdcff', border: '#3a86b0', title: '#bfeaff', link: '#62c3ef', active: '#ffffff', post: '#b4dcef', fly: '#e8f8ff', fish: '#4fa8d8', bubble: '#8fd3f5', artDark: '#1c4f73', artLight: '#c6efff' };
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const mix = (a, b, t) => { const A = hex(a), B = hex(b); return A.map((v, i) => v + (B[i] - v) * t); };
+  const rgb = c => `rgb(${c.map(Math.round).join(',')})`;
+  const { border: INK_BORDER, title: INK_TITLE, link: INK_LINK, active: INK_ACTIVE, post: INK_POST, fly: INK_FLY, fish: INK_FISH, bubble: INK_BUBBLE } = theme;
 
   // ---------- hints above a snapped box ----------
   // bob = row offsets the side marks cycle through (0 = inline with the word, 1 = down, -1 = up)
@@ -78,12 +83,10 @@
   const FLY_MS = 550, FLY_OUT_MS = 350;      // flight time of each object (in / back out)
   const LAUNCH_MS = 800, LAUNCH_OUT_MS = 280; // all objects leave within this window (in / out)
   const SCRAMBLE_MS = 140;                   // after landing, flicker through background glyphs before the letter
-  const INK_POST = '#d4d4d4', INK_FLY = '#ffffff';
   const WHEEL_PX_PER_ROW = 59;               // scroll sensitivity: wheel delta (px) per row (lower = more sensitive)
   const SCROLL_TRACK = '│', SCROLL_THUMB = '█'; // ASCII scroll bar, drawn right of the post text
   const IMG_FADE_MS = 500;                   // images fade in as the text around them lands
   const ART_RAMP = ' .\'`,:;-~_=+<>!?*xX#%&$@';   // ascii-art density, light -> heavy (sets each char's shade)
-  const ART_DARK = 0x3a, ART_LIGHT = 0xf0;   // grey range for ascii art
 
   // ---------- back arrow (top left) ----------
   // goes back to the home page; while a post covers the screen on a phone it closes the post instead
@@ -93,6 +96,128 @@
   ];
   const BACK_ROW = 2, BACK_COL = 1, BACK_HREF = '../';
   const BACK_W = Math.max(...BACK.map(l => l.length));
+
+  // ---------- fish ----------
+  // swims right -> left through the background (behind the bar, posts and back arrow), then
+  // waits a bit and comes back at a random height. frames are aligned on the top of the head.
+  const FISH_FRAMES = [
+`          ######
+       ####:####         ##
+    ###  ##:######      ###
+  ##  O  ##:# # # ##   ####
+ ###     ##:## # # ######
+#####   ###:# # # ## ####
+ ###  ===##:## # # ######
+  ##     ##:# # # ##   ####
+    ###  ##:######      ###
+       ####:####         ##
+          ######
+             ##`,
+`                        ###
+          ######       ####
+       ####:####      ####
+    ###  ##:######   ####
+  ##  O  ##:# # # #####
+ ###     ##:## # # ####
+#####   ###:# # # ## ##
+ ###  ===##:## # # #####
+  ##     ##:# # # ##  ###
+    ###  ##:######      ##
+       ####:####
+          ######
+             ##`,
+`                      ####
+                     #####
+          ######    ####
+       ####:####  ####
+    ###  ##:##########
+  ##  O  ##:# # # ###
+ ###     ##:## # # ##
+#####   ###:# # # ###
+ ###  ===##:## # ####
+  ##     ##:# # ####  #
+    ###  ##:######  ###
+       ####:####
+          ######
+             ##`,
+`          ######
+       ####:####        ###
+    ###  ##:######     ####
+  ##  O  ##:# # # ##  ####
+ ###     ##:## # # #####
+#####   ###:# # # ## ##
+ ###  ===##:## # # #####
+  ##     ##:# # # ##  ####
+    ###  ##:######     ####
+       ####:####        ###
+          ######
+             ##`,
+`          ######
+       ####:####
+    ###  ##:######      ##
+  ##  O  ##:# # # ##  ###
+ ###     ##:## # # #####
+#####   ###:# # # ## ##
+ ###  ===##:## # # ####
+  ##     ##:# # # #####
+    ###  ##:######   ####
+       ####:####      ####
+          ######       ####
+             ##         ###`,
+`          ######
+       ####:####
+    ###  ##:######  ###
+  ##  O  ##:# # ####  #
+ ###     ##:## # ####
+#####   ###:# # # ###
+ ###  ===##:## # # ##
+  ##     ##:# # # ###
+    ###  ##:##########
+       ####:####  ####
+          ######    ####
+             ##      #####
+                      ####`,
+  ].map(f => {
+    const lines = f.split('\n');
+    const head = lines.findIndex(l => l.startsWith('          ######'));
+    return { lines, top: -head };                      // row offset so the head stays put
+  });
+  const FISH_SEQ = [0, 1, 2, 1, 3, 4, 5, 4];             // frame order for one full swish
+  const FISH_SWISH_MS = 140;                             // time per frame
+  const FISH_SPEED = 7;                                  // columns per second
+  const FISH_WAIT = [800, 2500];                       // ms between passes (min, max)
+  const FISH_FPS = 20;                                   // render rate while the fish is on screen
+  const FISH_W = Math.max(...FISH_FRAMES.flatMap(f => f.lines.map(l => l.length)));
+  const FISH_FRAMES_R = FISH_FRAMES.map(f => ({        // mirrored copies for swimming left -> right
+    top: f.top, lines: f.lines.map(l => l.padEnd(FISH_W).split('').reverse().join('')),
+  }));
+  const fishEnabled = matchMedia('(hover: hover) and (pointer: fine)').matches;   // desktop only (mouse/trackpad), no fish on phones/tablets
+  let fish = null, fishNext = 1500, fishDir = 1, fishRow = -1;   // starts left -> right; fishRow = last pass's row
+
+  // ---------- bubbles ----------
+  // rise from the bottom with a little side-to-side wobble, growing as they go (. -> o -> O), then pop
+  const BUBBLE_RATE = 1.2;                               // new bubbles per second (on average)
+  const BUBBLE_SPEED = [3, 6];                           // rows per second (min, max)
+  const BUBBLE_WOBBLE = 1.2;                             // max sideways drift (cols)
+  const BUBBLE_SPRITES = [                               // small -> big; spaces are see-through
+    ['.'],
+    ['o'],
+    ['O'],
+    ['.-.',
+     '( )',
+     "'-'"],
+    [' .--. ',
+     '(    )',
+     " '--' "],
+    ['  .---.  ',
+     ' /     \\ ',
+     '(       )',
+     " \\     / ",
+     "  '---'  "],
+  ];
+  const BUBBLE_MARGIN = 6;                               // cols kept clear on each side of the post text (big bubble half-width + wobble)
+  const bubbles = [];
+  let lastFrame = 0;        // fish: { t0, row, dir }; fishDir: -1 = right -> left, 1 = left -> right
 
   const canvas = document.getElementById('ascii');
   const ctx = canvas.getContext('2d');
@@ -107,13 +232,12 @@
   const mouse = { x: 0, y: 0, active: false };
 
   // ink for (resting grey bucket, lit bucket)
-  const styles = [];
+  const styles = [], ART_INK = [];
+  const LIT_RGB = hex(theme.lit);
   for (let b = 0; b < LEVELS; b++) {
-    const base = GREY_LIGHT + (GREY_DARK - GREY_LIGHT) * (b / (LEVELS - 1));
-    for (let l = 0; l < LEVELS; l++) {
-      const v = Math.round(base + (LIT - base) * (l / (LEVELS - 1)));
-      styles.push(`rgb(${v},${v},${v})`);
-    }
+    const base = mix(theme.restLo, theme.restHi, b / (LEVELS - 1));
+    for (let l = 0; l < LEVELS; l++) styles.push(rgb(base.map((v, i) => v + (LIT_RGB[i] - v) * (l / (LEVELS - 1)))));
+    ART_INK.push(rgb(mix(theme.artDark, theme.artLight, b / (LEVELS - 1))));
   }
 
   function falloff(dx, dy) {                 // smoothstep, 1 at the centre -> 0 at RADIUS
@@ -479,17 +603,13 @@
     const k = ART_RAMP.indexOf(ch);
     return Math.round((k < 0 ? 0.5 : k / (ART_RAMP.length - 1)) * (LEVELS - 1));
   };
-  const ART_INK = Array.from({ length: LEVELS }, (_, l) => {
-    const v = Math.round(ART_DARK + (ART_LIGHT - ART_DARK) * l / (LEVELS - 1));
-    return `rgb(${v},${v},${v})`;
-  });
 
   let backHot = false;                         // cursor over the back arrow
   const onBack = (x, y) => y < (BACK_ROW + BACK.length + 1) * CELL_H && x < (BACK_COL + BACK_W + 1) * CELL_W;   // generous hit area
 
   let snapped = -1;
   const buckets = Array.from({ length: LEVELS * LEVELS }, () => []);
-  const ink = { border: [], link: [], active: [], title: [], titleActive: [], hint: [], post: [], fly: [], track: [] };
+  const ink = { border: [], link: [], active: [], title: [], titleActive: [], hint: [], post: [], fly: [], track: [], fish: [], bubble: [] };
   const artInk = Array.from({ length: LEVELS }, () => []);
 
   // render scheduling: full rate only while something is moving (input in the last ACTIVE_MS, a post
@@ -506,7 +626,7 @@
   function frame(now) {
     rafId = 0;
     const t = reduceMotion ? 0 : now / 1000;
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
 
     // light: within SNAP_DIST of a box all of it goes into that box; otherwise a circle whose
@@ -545,6 +665,78 @@
     buildHint(snapped, now);
     buildPost(now);
 
+    // bubbles: spawn, rise, pop
+    const dt = Math.min(0.1, (now - (lastFrame || now)) / 1000);
+    lastFrame = now;
+    const bubbleCells = new Map();
+    if (!reduceMotion && fishEnabled) {
+      if (Math.random() < BUBBLE_RATE * dt) {
+        const n = 1 + (Math.random() < 0.3 ? 1 + Math.floor(Math.random() * 2) : 0);   // sometimes a little stream
+        // keep clear of the centre column where post text goes (same width/position as the post layout)
+        const W = Math.max(10, Math.min(POST_WIDTH, visCols - 4)), tc0 = Math.floor((visCols - W) / 2);
+        const left = tc0 - BUBBLE_MARGIN, right = tc0 + W + 3 + BUBBLE_MARGIN;   // +3 = scroll bar
+        const room = Math.max(0, left) + Math.max(0, cols - right);
+        let c = -1;
+        if (room > 0) { const k = Math.floor(Math.random() * room); c = k < Math.max(0, left) ? k : right + (k - Math.max(0, left)); }
+        if (c >= 0)
+        for (let j = 0; j < n; j++) bubbles.push({
+          c, y: rows + j * 1.5, phase: Math.random() * 6.28,
+          speed: BUBBLE_SPEED[0] + Math.random() * (BUBBLE_SPEED[1] - BUBBLE_SPEED[0]),
+          pop: Math.random() * rows * 0.35,              // pops somewhere in the top third
+          max: 2 + Math.floor(Math.random() ** 1.5 * (BUBBLE_SPRITES.length - 2)),   // biggest size it grows to (big ones are rarer)
+        });
+      }
+      for (let j = bubbles.length - 1; j >= 0; j--) {
+        const b = bubbles[j];
+        b.y -= b.speed * dt;
+        if (b.y < b.pop) { bubbles.splice(j, 1); continue; }
+        const r = Math.round(b.y), c = Math.round(b.c + Math.sin(b.y * 0.5 + b.phase) * BUBBLE_WOBBLE);
+        const grown = Math.max(0, 1 - b.y / rows);       // 0 at the bottom -> 1 at the top
+        const sp = BUBBLE_SPRITES[Math.min(b.max, Math.floor(grown * (b.max + 1)))];
+        const r0 = r - (sp.length >> 1), c0 = c - (sp[0].length >> 1);   // centred on the bubble
+        sp.forEach((line, dy) => {
+          const rr = r0 + dy;
+          if (rr < 0 || rr >= rows) return;
+          for (let dx = 0; dx < line.length; dx++) {
+            const cc = c0 + dx;
+            if (line[dx] !== ' ' && cc >= 0 && cc < cols) bubbleCells.set(rr * cols + cc, line[dx]);
+          }
+        });
+      }
+    }
+
+    // fish: which cells it covers this frame
+    const fishCells = new Map();
+    if (!reduceMotion && fishEnabled) {
+      if (!fish && now >= fishNext && rows > 16) {
+        // new height each pass: at least ~a third of the range away from the last one (when there's room)
+        const span = Math.max(1, rows - 17), gap = Math.floor(span / 3);
+        let row, tries = 0;
+        do row = 3 + Math.floor(Math.random() * span); while (fishRow >= 0 && Math.abs(row - fishRow) < gap && ++tries < 20);
+        fishRow = row;
+        fish = { t0: now, dir: fishDir, row };
+      }
+      if (fish) {
+        const moved = Math.floor((now - fish.t0) / 1000 * FISH_SPEED);
+        const x0 = fish.dir < 0 ? cols - moved : moved - FISH_W;
+        if (x0 + FISH_W < 0 || x0 >= cols) {
+          fish = null;
+          fishDir = -fishDir;                            // next pass goes the other way
+          fishNext = now + FISH_WAIT[0] + Math.random() * (FISH_WAIT[1] - FISH_WAIT[0]);
+        } else {
+          const f = (fish.dir < 0 ? FISH_FRAMES : FISH_FRAMES_R)[FISH_SEQ[Math.floor((now - fish.t0) / FISH_SWISH_MS) % FISH_SEQ.length]];
+          f.lines.forEach((line, dy) => {
+            const r = fish.row + f.top + dy;
+            if (r < 0 || r >= rows) return;
+            for (let dx = 0; dx < line.length; dx++) {
+              const c = x0 + dx;
+              if (line[dx] !== ' ' && c >= 0 && c < cols) fishCells.set(r * cols + c, line[dx]);
+            }
+          });
+        }
+      }
+    }
+
     for (const list of buckets) list.length = 0;
     for (const key in ink) ink[key].length = 0;
     for (const list of artInk) list.length = 0;
@@ -575,6 +767,10 @@
           continue;
         }
         if (kd === PAD && cellBox[i] === snapped) continue;   // black padding around a snapped label
+        const fc = fishCells.get(i);
+        if (fc !== undefined) { (glow[i] > 0.15 ? ink.active : ink.fish).push(fc, x, y); continue; }
+        const bc = bubbleCells.get(i);
+        if (bc !== undefined) { (glow[i] > 0.15 ? ink.active : ink.bubble).push(bc, x, y); continue; }
         const v = field(c, r, t), g = glow[i];
         const dense = Math.min(1, v + g * 0.6);              // lit cells get denser glyphs too
         const ch = RAMP[Math.min(RAMP.length - 1, Math.floor(dense * RAMP.length))];
@@ -589,6 +785,8 @@
       for (let i = 0; i < list.length; i += 3) ctx.fillText(list[i], list[i + 1], list[i + 2]);
     };
     for (let k = 0; k < buckets.length; k++) draw(buckets[k], styles[k], FONT);
+    draw(ink.fish, INK_FISH, FONT);
+    draw(ink.bubble, INK_BUBBLE, FONT);
     draw(ink.border, INK_BORDER, FONT);
     draw(ink.link, INK_LINK, FONT_BOLD);       // post titles and "blog:" are bold
     draw(ink.active, INK_ACTIVE, FONT_BOLD);
@@ -602,7 +800,7 @@
     draw(ink.fly, INK_FLY, FONT_BOLD);
     const busy = now - lastInput < ACTIVE_MS || (post && (post.state === 'out' || now - post.t0 < post.animEnd));
     if (busy) rafId = requestAnimationFrame(frame);
-    else if (!reduceMotion) timerId = setTimeout(() => { if (!document.hidden) rafId = requestAnimationFrame(frame); }, 1000 / IDLE_FPS);
+    else if (!reduceMotion) timerId = setTimeout(() => { if (!document.hidden) rafId = requestAnimationFrame(frame); }, 1000 / (fishEnabled ? FISH_FPS : IDLE_FPS));   // desktop keeps 20fps for the fish + bubbles
   }
 
   const track = e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; };
