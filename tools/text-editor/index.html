@@ -62,6 +62,7 @@
         </div>
     </aside>
     <div id="side-resizer" role="separator" aria-label="Resize file explorer"></div>
+    <button id="sidebar-scrim" type="button" tabindex="-1" aria-label="Close file explorer"></button>
     <main id="workspace"></main>
 </div>
 
@@ -78,7 +79,7 @@
 </dialog>
 <dialog id="storage-note" aria-labelledby="storage-note-title"><div class="inner">
     <h2 id="storage-note-title">Your files live in browser storage</h2>
-    <p>This editor saves your files in your browser's LocalStorage. While it doesn't expire, your browser will delete it if it needs more disk space, if you clear site data or cookies, or if you use a browser with tracking prevention like Safari (after 7 days without visiting).</p>
+    <p>This editor saves your files in your browser's LocalStorage. While it doesn't expire on its own and usually sticks around between visits, it isn't permanent. Your browser can remove it if it needs space, if you clear site data, or if its privacy settings automatically clear stored data.</p>
     <p><strong>Always back up critical files.</strong> I’ll add cloud saving later maybe.</p>
     <div class="row"><button class="btn" type="button" id="storage-note-ok" autofocus>Got it</button></div>
 </div></dialog>
@@ -92,7 +93,6 @@
 
 <footer id="hints" aria-live="polite"></footer>
 
-<script src="spell.js?v=1"></script>
 <script src="diagram.js?v=1"></script>
 <script src="app.js?v=1"></script>
 </body>

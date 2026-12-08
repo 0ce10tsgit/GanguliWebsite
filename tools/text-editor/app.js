@@ -7,7 +7,7 @@
 //                   { type: 'split', dir: 'row'|'col', ratio, a, b }  -- a | b  or  a / b
 //   state.focused : id of the file in the focused pane
 //   state.cached  : [{ id, name, text, folder, path, reason, at }]     -- deleted files / cleared text
-//   state.sidebar : { open, width }
+//   state.sidebar : { width }
 // A file shows in at most one pane at a time; closing a pane never deletes the file.
 // ---------------------------------------------------------------------------
 const KEY = 'ganguli-text-editor-panes';
@@ -119,7 +119,7 @@ function loadFont(id) {
 }
 
 // ---- Zoom (per file) ----
-// Font and zoom are saved on the file itself (and mirrored into its metadata JSON),
+// Font, colors, and zoom are saved on the file itself (and mirrored into its metadata JSON),
 // so they follow the file into whatever pane shows it.
 const ZOOM_MIN = 50, ZOOM_MAX = 300, ZOOM_STEP = 10, BASE_FONT_PX = 15;
 const zoomOf = (doc) => doc.zoom || 100;
@@ -150,7 +150,48 @@ function zoomPane(id, delta) {
     saveNow();
 }
 
-// Re-apply a file's font + zoom to its pane (after its metadata changed).
+const FILE_COLORS = [
+    { key: 'backgroundColor', property: '--file-bg', theme: '--steel-950', label: 'Background color' },
+    { key: 'textColor', property: '--file-fg', theme: '--text', label: 'Text color' },
+];
+const normalizeColor = value => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value.toLowerCase() : null;
+const defaultColor = ({ theme }) => normalizeColor(getComputedStyle(document.documentElement).getPropertyValue(theme).trim());
+
+function applyDocColors(doc, pane) {
+    for (const setting of FILE_COLORS) {
+        const color = normalizeColor(doc[setting.key]);
+        if (color) pane.style.setProperty(setting.property, color);
+        else pane.style.removeProperty(setting.property);
+        const input = pane.querySelector(`.pane-color[data-setting="${setting.key}"]`);
+        if (input) {
+            const value = color || defaultColor(setting);
+            if (value && input.value !== value) input.value = value;
+        }
+    }
+}
+
+function buildColorInput(id, pane, setting) {
+    const input = document.createElement('input');
+    input.type = 'color';
+    input.className = 'pane-color';
+    input.dataset.setting = setting.key;
+    input.title = `${setting.label} for this file`;
+    input.setAttribute('aria-label', input.title);
+    const update = () => {
+        const doc = state.docs[id];
+        if (!doc) return;
+        const color = normalizeColor(input.value);
+        if (!color || color === defaultColor(setting)) delete doc[setting.key];
+        else doc[setting.key] = color;
+        applyDocColors(doc, pane);
+    };
+    input.addEventListener('mousedown', e => e.stopPropagation());
+    input.addEventListener('input', update);
+    input.addEventListener('change', () => { update(); syncMeta(id); saveNow(); });
+    return input;
+}
+
+// Re-apply a file's appearance to its pane after its metadata changed.
 function applyDocStyle(id) {
     const doc = state.docs[id];
     const pane = workspace.querySelector(`.pane[data-id="${id}"]`);
@@ -161,6 +202,7 @@ function applyDocStyle(id) {
         ta.style.fontFamily = fontFor(doc.font).stack;
         const select = pane.querySelector('.pane-font');
         if (select) select.value = fontFor(doc.font).id;
+        applyDocColors(doc, pane);
     }
     applyZoom(doc, pane);
 }
@@ -270,7 +312,7 @@ function normalize(s) {
     s.folders ||= {};
     if (s.layout === undefined) s.layout = null;
     s.cached = Array.isArray(s.cached) ? s.cached : [];
-    s.sidebar ||= { open: true, width: 240 };
+    s.sidebar = { width: s.sidebar?.width ?? 240 };
     s.dictionary = Array.isArray(s.dictionary) ? s.dictionary : [];   // words you added to the spell checker
     for (const d of Object.values(s.docs)) if (!d.folder || !s.folders[d.folder]) d.folder = null;
     for (const f of Object.values(s.folders)) if (!f.parent || !s.folders[f.parent]) f.parent = null;
@@ -295,8 +337,8 @@ let state = load();
 
 // ---- Metadata JSON files ----
 // Every regular file has a companion doc { kind: 'meta', owner } whose text is JSON describing
-// the file (font, zoom, dates). They're hidden in the explorer unless the wrench is on.
-// Editing the JSON updates the real file; changing font/zoom in the UI rewrites the JSON.
+// the file (font, colors, zoom, dates). They're hidden in the explorer unless the wrench is on.
+// Editing the JSON updates the real file; changing its appearance in the UI rewrites the JSON.
 const isMeta = (id) => state.docs[id]?.kind === 'meta';
 const isRegular = (d) => d && d.kind !== 'meta';
 const iso = (t) => new Date(t || Date.now()).toISOString();
@@ -311,6 +353,8 @@ function metaText(id) {
         file: p ? `${p}/${doc.name}` : doc.name,
         font: fontFor(doc.font).label.replace(/ \(default\)$/, ''),
         zoom: zoomOf(doc),
+        backgroundColor: normalizeColor(doc.backgroundColor) || undefined,
+        textColor: normalizeColor(doc.textColor) || undefined,
         created: iso(doc.created),
         modified: iso(doc.modified || doc.created),
     }, null, 2) + '\n';
@@ -379,6 +423,19 @@ function applyMetaText(metaId) {
         if (!Number.isFinite(zoom) || zoom < ZOOM_MIN || zoom > ZOOM_MAX) return { key: 'zoom', message: `"zoom" must be a number from ${ZOOM_MIN} to ${ZOOM_MAX}.` };
         zoom = Math.round(zoom);
     }
+    const colors = [];
+    for (const setting of FILE_COLORS) {
+        const value = obj[setting.key];
+        const color = normalizeColor(value);
+        if (!color && value !== undefined && value !== null && value !== '') {
+            return { key: setting.key, message: `"${setting.key}" must be a hex color such as "#ff7a1a", or null for the default.` };
+        }
+        colors.push([setting.key, color === defaultColor(setting) ? null : color]);
+    }
+    for (const [key, color] of colors) {
+        if (color) owner[key] = color;
+        else delete owner[key];
+    }
     if (!font || font === DEFAULT_FONT) delete owner.font; else owner.font = font;
     if (zoom === 100) delete owner.zoom; else owner.zoom = zoom;
     applyDocStyle(meta.owner);
@@ -391,6 +448,7 @@ function resetMeta(ownerId) {
     if (!doc) return;
     delete doc.font;
     delete doc.zoom;
+    for (const { key } of FILE_COLORS) delete doc[key];
     applyDocStyle(ownerId);
     syncMeta(ownerId, { force: true });
     saveNow();
@@ -569,7 +627,10 @@ function savePositionSoon() {
 
 function cacheDoc(doc, text, reason) {
     if (!text.trim()) return;
-    state.cached.unshift({ id: newId(), name: doc.name, text, folder: doc.folder ?? null, path: folderPath(doc.folder), font: doc.font, zoom: doc.zoom, reason, at: Date.now() });
+    state.cached.unshift({
+        id: newId(), name: doc.name, text, folder: doc.folder ?? null, path: folderPath(doc.folder),
+        font: doc.font, zoom: doc.zoom, backgroundColor: doc.backgroundColor, textColor: doc.textColor, reason, at: Date.now(),
+    });
     state.cached.length = Math.min(state.cached.length, CACHE_LIMIT);
     updateCachedButton();
 }
@@ -829,18 +890,18 @@ function buildPane(id) {
 
     const ta = document.createElement('textarea');
     ta.value = doc.text;
-    // The browser's own spell check is off: the editor's checker underlines words instead and
-    // shows suggestions when you hover them (see spell.js). JSON files are data, so they're skipped.
-    ta.spellcheck = false;
+    // Use the browser's spelling suggestions for text; JSON keeps its existing lint checks.
+    const useCustomSpelling = CUSTOM_SPELLCHECK && !lintable;
+    ta.spellcheck = !lintable && !useCustomSpelling;
     ta.placeholder = 'Start typing...';
-    const spellable = !lintable;
     if (lintable) ta.placeholder = '{ }';
     if (meta) {
         actions.prepend(buildZoomControls(id));
     } else {
         loadFont(doc.font);
         ta.style.fontFamily = fontFor(doc.font).stack;
-        actions.prepend(buildFontSelect(id, ta), buildZoomControls(id));
+        const colors = FILE_COLORS.map(setting => buildColorInput(id, pane, setting));
+        actions.prepend(buildFontSelect(id, ta), ...colors, buildZoomControls(id));
     }
     ta.addEventListener('focus', () => setFocused(id));
     ta.addEventListener('input', () => {
@@ -850,7 +911,7 @@ function buildPane(id) {
             syncMeta(id);
         }
         if (lintable) lintSoon(id);
-        if (spellable) { spellSoon(id); hideSpellPopup(); }
+        if (useCustomSpelling) { spellSoon(id); hideSpellPopup(); }
         if (markdown && doc.mdRender) renderMarkdownSoon(id);
         saveSoon();
         updateCounts(id);
@@ -858,7 +919,7 @@ function buildPane(id) {
     // When you leave a valid metadata file, tidy it back into standard form.
     if (meta) ta.addEventListener('blur', () => { if (!doc.error) syncMeta(doc.owner, { force: true }); });
     if (lintable) ta.addEventListener('scroll', () => scrollLint(id), { passive: true });
-    if (spellable) wireSpellHover(id, ta);
+    if (useCustomSpelling) wireSpellHover(id, ta);
     ['select', 'keyup', 'mouseup', 'blur'].forEach(ev => ta.addEventListener(ev, () => updateCounts(id)));
     ta.addEventListener('scroll', savePositionSoon, { passive: true });
     ta.addEventListener('keydown', (e) => {
@@ -894,14 +955,16 @@ function buildPane(id) {
     const body = document.createElement('div');
     body.className = 'pane-body';
     if (lintable) body.append(...buildLintLayer(id, ta));
-    else body.append(buildSpellLayer(id, ta));
+    else if (useCustomSpelling) body.append(buildSpellLayer(id, ta));
+    else body.append(ta);
     if (markdown) body.append(buildMarkdownView(id));
     pane.append(head, body);
+    if (!meta) applyDocColors(doc, pane);
     updatePaneTitle(id, pane);
     applyZoom(doc, pane);
     if (markdown) applyMarkdownMode(id, pane);
     if (lintable) requestAnimationFrame(() => lintNow(id));   // needs layout for marker positions
-    else requestAnimationFrame(() => spellNow(id));
+    else if (useCustomSpelling) requestAnimationFrame(() => spellNow(id));
     return pane;
 }
 
@@ -1105,6 +1168,7 @@ function toggleMarkdown(id, force) {
 // Misspelled words get an underline drawn on a copy of the text behind the textarea (the same
 // trick as the JSON checker). Hover one for a moment to see the top 3 fixes; click to apply.
 // Right-click is left as the normal browser menu.
+const CUSTOM_SPELLCHECK = false;   // Disabled for now; re-enabling also requires loading spell.js.
 const spellViews = new Map();   // file id -> { ta, backdrop, misses: [{ start, end, word }], timer }
 const ignoredWords = new Set();  // "Ignore" (this session only)
 const SPELL_HOVER_MS = 350;
@@ -1239,27 +1303,31 @@ function wireSpellHover(id, ta) {
 }
 
 // ---- The hover popup ----
-const spellPop = document.createElement('div');
-spellPop.id = 'spell-pop';
-spellPop.setAttribute('role', 'menu');
-spellPop.hidden = true;
-document.body.append(spellPop);
+const spellPop = CUSTOM_SPELLCHECK ? document.createElement('div') : null;
 let spellHideTimer = 0;
-spellPop.addEventListener('mouseenter', cancelHideSpellPopup);
-spellPop.addEventListener('mouseleave', hideSpellPopupSoon);
-spellPop.addEventListener('keydown', (e) => {
-    const btns = [...spellPop.querySelectorAll('button')];
-    const i = btns.indexOf(document.activeElement);
-    if (e.key === 'Escape') { const id = spellPop.dataset.pane; hideSpellPopup(); editors.get(id)?.focus(); }
-    else if (e.key === 'ArrowDown') btns[(i + 1) % btns.length]?.focus();
-    else if (e.key === 'ArrowUp') btns[(i - 1 + btns.length) % btns.length]?.focus();
-    else return;
-    e.preventDefault();
-});
+if (spellPop) {
+    spellPop.id = 'spell-pop';
+    spellPop.setAttribute('role', 'menu');
+    spellPop.hidden = true;
+    document.body.append(spellPop);
+    spellPop.addEventListener('mouseenter', cancelHideSpellPopup);
+    spellPop.addEventListener('mouseleave', hideSpellPopupSoon);
+    spellPop.addEventListener('keydown', (e) => {
+        const btns = [...spellPop.querySelectorAll('button')];
+        const i = btns.indexOf(document.activeElement);
+        if (e.key === 'Escape') { const id = spellPop.dataset.pane; hideSpellPopup(); editors.get(id)?.focus(); }
+        else if (e.key === 'ArrowDown') btns[(i + 1) % btns.length]?.focus();
+        else if (e.key === 'ArrowUp') btns[(i - 1 + btns.length) % btns.length]?.focus();
+        else return;
+        e.preventDefault();
+    });
+    window.addEventListener('blur', hideSpellPopup);
+    window.addEventListener('resize', hideSpellPopup);
+}
 
 function cancelHideSpellPopup() { clearTimeout(spellHideTimer); }
 function hideSpellPopupSoon() { clearTimeout(spellHideTimer); spellHideTimer = setTimeout(hideSpellPopup, 250); }
-function hideSpellPopup() { clearTimeout(spellHideTimer); spellPop.hidden = true; }
+function hideSpellPopup() { clearTimeout(spellHideTimer); if (spellPop) spellPop.hidden = true; }
 
 function showSpellPopup(id, miss, rect, { focus = false } = {}) {
     if (!miss || !rect) return;
@@ -1307,8 +1375,6 @@ function applySpellFix(id, miss, replacement) {
         ta.dispatchEvent(new Event('input'));
     }
 }
-window.addEventListener('blur', hideSpellPopup);
-window.addEventListener('resize', hideSpellPopup);
 
 // ---- JSON checking ----
 // A small hand-written JSON parser that reports *where* things are wrong (and keeps going
@@ -2410,10 +2476,9 @@ tree.addEventListener('contextmenu', (e) => {
 // ---- Sidebar ----
 const sidebarToggle = $('sidebar-toggle');
 const sidebarVisible = () => !document.body.classList.contains('side-closed');
-function setSidebar(open, persist = true) {
+function setSidebar(open) {
     document.body.classList.toggle('side-closed', !open);
     sidebarToggle.setAttribute('aria-pressed', open);
-    if (persist && !isMobile()) { state.sidebar.open = open; saveNow(); }
 }
 function applySidebarWidth() {
     document.documentElement.style.setProperty('--side-w', `${state.sidebar.width || 240}px`);
@@ -2435,8 +2500,11 @@ $('collapse-all').addEventListener('click', () => {
     renderTree();
     saveNow();
 });
-// On phones the sidebar floats over the editor; tapping the editor closes it.
-workspace.addEventListener('pointerdown', () => { if (isMobile() && sidebarVisible()) setSidebar(false); });
+// On phones the explorer floats over the editor; dismissing it won't tap through.
+$('sidebar-scrim').addEventListener('click', () => {
+    setSidebar(false);
+    sidebarToggle.focus({ preventScroll: true });
+});
 
 const resizer = $('side-resizer');
 resizer.addEventListener('pointerdown', (e) => {
@@ -2485,8 +2553,8 @@ function focusWindow() {
 // Edit these freely. Text in `backticks` is shown as a key.
 const HINTS = {
     explorer:   'Click to open · `Ctrl`/`Shift`+click to select · `F2` rename · `Del` delete · `Ctrl+Shift+E` back to the window',
-    text:       '`Ctrl+S` download · `Ctrl+Shift+(` / `)` split · `Alt+Arrows` switch window · `Ctrl+.` spelling',
-    markdown:   '`Ctrl+Shift+V` render · `Ctrl+S` download · `Ctrl+.` spelling · `Ctrl+Shift+(` / `)` split',
+    text:       '`Ctrl+S` download · `Ctrl+Shift+(` / `)` split · `Alt+Arrows` switch window',
+    markdown:   '`Ctrl+Shift+V` render · `Ctrl+S` download · `Ctrl+Shift+(` / `)` split',
     mdRendered: 'Read-only view · double-click or `Ctrl+Shift+V` to edit',
     json:       'Problems get a warning icon, click it to jump there · `Ctrl+S` download',
     meta:       'This file\u2019s settings (font, zoom) · changes apply as you type',
@@ -2622,7 +2690,7 @@ function enterDiagramMode(id) {
     diagramPane = id;
     pane.classList.add('dg-mode');
     document.body.classList.add('dg-active');
-    setSidebar(true, false);
+    setSidebar(true);
     $('diagram-btn').setAttribute('aria-pressed', 'true');
     setFocused(id);
     updateHints();
@@ -2633,7 +2701,7 @@ function exitDiagramMode(id) {
     if (diagramPane === id) {
         diagramPane = null;
         document.body.classList.remove('dg-active');
-        setSidebar(sidebarWasOpen, false);
+        setSidebar(sidebarWasOpen);
         $('diagram-btn').setAttribute('aria-pressed', 'false');
     }
     focusPane(id);
@@ -2844,6 +2912,10 @@ function restoreCached(entryId) {
     state.docs[id] = makeDoc(uniqueName(entry.name, folder, 'file'), entry.text, folder);
     if (entry.font) state.docs[id].font = entry.font;
     if (entry.zoom) state.docs[id].zoom = entry.zoom;
+    for (const { key } of FILE_COLORS) {
+        const color = normalizeColor(entry[key]);
+        if (color) state.docs[id][key] = color;
+    }
     ensureMeta(id);
     openFile(id);
     renderCached();
@@ -2896,7 +2968,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 migrateMeta();
 metaToggle.setAttribute('aria-pressed', state.showMeta);
 applySidebarWidth();
-setSidebar(isMobile() ? false : state.sidebar.open !== false, false);
+setSidebar(true);
 if (state.focused) setSel({ type: 'file', id: state.focused });
 updateCachedButton();
 saveNow();   // also fills in the storage meter
