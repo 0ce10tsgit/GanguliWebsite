@@ -123,7 +123,7 @@ body { background: #000; overflow: hidden; font-family: 'Signika', Arial, sans-s
     transform: translate(0, 0);
     transition: filter 0.12s, transform 0.12s;
 }
-#trash-panda-login { appearance: none; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+#trash-panda-login, #tools-btn, #tools-menu button.dining-btn { appearance: none; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .dining-btn .btn-face {
     display: inline-flex; align-items: center; justify-content: center;
     color: #fff;
@@ -254,3 +254,36 @@ body { background: #000; overflow: hidden; font-family: 'Signika', Arial, sans-s
     #top-bar h1, #top-bar #city, #city-info-btn { background: rgba(38, 27, 18, 0.92); }
     .dining-btn:hover .btn-face { background: rgba(90, 90, 98, 0.9); }
 }
+
+/* Tools menu: centered modal opened from the bottom-bar "Tools" button. */
+#tools-menu {
+    margin: auto;
+    padding: 0;
+    border: 1px solid #ffc857;
+    background: rgba(38, 27, 18, 0.95);
+    color: #fff8e8;
+    max-width: min(560px, calc(100vw - 32px));
+    width: 100%;
+    filter: drop-shadow(calc(var(--shadow-x) * 6px) calc(var(--shadow-y) * 6px) 0 rgba(0,0,0,0.45));
+}
+#tools-menu::backdrop { background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(2px); }
+.tools-menu-inner { padding: 20px 24px 26px; }
+.tools-menu-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.tools-menu-head h2 { font-size: 20px; letter-spacing: 0.05em; text-transform: uppercase; }
+.tools-menu-close {
+    appearance: none; background: none; border: none; color: inherit;
+    font-size: 28px; line-height: 1; cursor: pointer; padding: 0 4px;
+}
+.tools-menu-close:hover, .tools-menu-close:focus-visible { color: #ffc857; }
+.tools-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.tools-grid .dining-btn .btn-face {
+    width: 100%;
+    color: #30271c;
+    background: #e2c992 url("assets/aged-paper.webp") repeat 0 0 / 384px 160px;
+    border: 1px solid #9d8057;
+}
+.tools-grid .dining-btn:nth-child(2n) .btn-face { background-position: 113px 47px; }
+.tools-grid .dining-btn:nth-child(3n) .btn-face { background-position: 59px 98px; }
+.tools-grid .dining-btn:is(:hover, :focus-visible) .btn-face { border-color: #bc4935; box-shadow: inset 0 0 0 1px #bc4935; }
+.tools-grid .dining-btn:focus-visible { outline: 3px solid #eae5d8; outline-offset: 4px; }
+.tools-grid .dining-btn:disabled { cursor: not-allowed; opacity: 0.5; filter: none; transform: none; }
