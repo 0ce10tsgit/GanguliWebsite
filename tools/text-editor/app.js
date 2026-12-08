@@ -181,13 +181,16 @@ function buildColorInput(id, pane, setting) {
         const doc = state.docs[id];
         if (!doc) return;
         const color = normalizeColor(input.value);
-        if (!color || color === defaultColor(setting)) delete doc[setting.key];
-        else doc[setting.key] = color;
+        const custom = color === defaultColor(setting) ? null : color;
+        if ((doc[setting.key] ?? null) === custom) return;
+        if (custom) doc[setting.key] = custom;
+        else delete doc[setting.key];
         applyDocColors(doc, pane);
+        syncMeta(id);
     };
     input.addEventListener('mousedown', e => e.stopPropagation());
-    input.addEventListener('input', update);
-    input.addEventListener('change', () => { update(); syncMeta(id); saveNow(); });
+    input.addEventListener('input', () => { update(); saveSoon(); });
+    input.addEventListener('change', () => { update(); saveNow(); });
     return input;
 }
 
@@ -353,8 +356,8 @@ function metaText(id) {
         file: p ? `${p}/${doc.name}` : doc.name,
         font: fontFor(doc.font).label.replace(/ \(default\)$/, ''),
         zoom: zoomOf(doc),
-        backgroundColor: normalizeColor(doc.backgroundColor) || undefined,
-        textColor: normalizeColor(doc.textColor) || undefined,
+        backgroundColor: normalizeColor(doc.backgroundColor),
+        textColor: normalizeColor(doc.textColor),
         created: iso(doc.created),
         modified: iso(doc.modified || doc.created),
     }, null, 2) + '\n';
@@ -2490,7 +2493,7 @@ const metaToggle = $('toggle-meta');
 function setShowMeta(on) {
     state.showMeta = on;
     metaToggle.setAttribute('aria-pressed', on);
-    metaToggle.title = on ? 'Hide metadata JSON files' : 'Show metadata JSON files (font, zoom, dates)';
+    metaToggle.title = on ? 'Hide metadata JSON files' : 'Show metadata JSON files (font, colors, zoom, dates)';
     renderTree();
     saveNow();
 }
