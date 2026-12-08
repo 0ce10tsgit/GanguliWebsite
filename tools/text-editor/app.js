@@ -1854,6 +1854,7 @@ function deleteFile(id, { save = true } = {}) {
     if (doc.scratch) {
         if (save && doc.text.trim() && !confirm(`"${doc.name}" is a scratch file. It isn't saved, so deleting it can't be undone. Delete it?`)) return;
     } else {
+        if (diagramPane === id) AsciiDiagram.close();
         cacheDoc(doc, doc.text, 'deleted');
     }
     for (const gone of [id, doc.metaId]) {
@@ -2654,13 +2655,13 @@ $('download').addEventListener('click', download);
 // ---- ASCII diagrams (diagram mode) ----
 // The Diagram button switches the focused window into diagram mode: the file's text stays visible as
 // the grid's background (read-only, no typing) and you draw on top of it. The sidebar swaps the file
-// explorer for the diagram tools, shapes and properties. "Done" writes the drawing into the file
-// (Ctrl+Z undoes it); "Cancel" leaves the file alone. One window at a time.
+// explorer for diagram tools. Leaving diagram mode writes the drawing into the file as one edit
+// so you can undo it in the text editor. One window at a time.
 let diagramPane = null;          // file id of the window in diagram mode
 let sidebarWasOpen = true;       // restore the explorer's visibility afterwards
 
 $('diagram-btn').addEventListener('click', () => {
-    if (diagramPane && diagramPane === state.focused) { AsciiDiagram.close('cancel'); return; }   // toggle off
+    if (diagramPane && diagramPane === state.focused) { AsciiDiagram.close(); return; }   // toggle off and save
     let id = editors.has(state.focused) && !isMeta(state.focused) ? state.focused : null;
     if (!id) {
         id = createFile(targetFolder(), { rename: false });
@@ -2711,18 +2712,25 @@ function exitDiagramMode(id) {
     updateHints();
 }
 
-// "Done": replace the file's text with the version that has the drawing in it, as one undoable edit.
+// When the pane is still open, insert the whole drawing as one native undo step.
 function applyDiagram(id, text) {
+    const doc = state.docs[id];
     const ta = editors.get(id);
-    if (!ta || ta.value === text) return;
-    ta.focus({ preventScroll: true });
-    ta.select();
-    if (!(document.execCommand && document.execCommand('insertText', false, text))) {
-        ta.value = text;
-        ta.dispatchEvent(new Event('input'));
+    if (!doc || (ta?.value ?? doc.text) === text) return;
+    if (ta) {
+        ta.focus({ preventScroll: true });
+        ta.select();
+        if (!(document.execCommand && document.execCommand('insertText', false, text))) ta.value = text;
+        if (doc.text !== ta.value) ta.dispatchEvent(new Event('input'));
+        ta.setSelectionRange(0, 0);
+        ta.scrollTop = 0;
+    } else {
+        // Closing or replacing the pane removes its textarea, but the file still exists.
+        doc.text = text;
+        doc.modified = Date.now();
+        syncMeta(id);
     }
-    ta.setSelectionRange(0, 0);
-    ta.scrollTop = 0;
+    saveNow();
 }
 
 // After windows are rebuilt, put diagram mode back into its window (or end it if that window closed).

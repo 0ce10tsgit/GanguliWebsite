@@ -3,7 +3,28 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Scrawlify | ganguli.dev</title>
+    <title>Scrawlify — Markdown Editor with ASCII Diagrams</title>
+    <meta name="description" content="Scrawlify is an IDE-style text and Markdown editor for formatted messages, discussion posts, and GitHub READMEs, with drag-and-drop ASCII diagrams.">
+    <link rel="canonical" href="https://ganguli.dev/tools/text-editor/">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://ganguli.dev/tools/text-editor/">
+    <meta property="og:title" content="Scrawlify — Markdown Editor with ASCII Diagrams">
+    <meta property="og:description" content="An IDE-style editor for writing Markdown, drafting discussion posts, and building GitHub READMEs with drag-and-drop ASCII diagrams.">
+    <meta name="twitter:card" content="summary">
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Scrawlify",
+        "url": "https://ganguli.dev/tools/text-editor/",
+        "description": "A browser-based, IDE-style text and Markdown editor for formatted messages, discussion posts, and GitHub README files.",
+        "applicationCategory": "ProductivityApplication",
+        "browserRequirements": "Requires JavaScript",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "featureList": ["File explorer and split editing panes", "Markdown preview", "Drag-and-drop ASCII diagram editor with resizable shapes, lines, and arrows", "Plain-text diagrams that fit in Markdown code blocks"]
+    }
+    </script>
     <link rel="icon" type="image/png" href="../../image.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -59,6 +80,13 @@
                 <div class="storage-row legend"><span><i class="swatch trash"></i>Trash</span><span id="storage-trash">0 B</span></div>
             </div>
             <button class="btn" id="cached-btn" type="button" title="Deleted files and cleared text are kept here">Trash</button>
+            <details class="scrawlify-about">
+                <summary>About Scrawlify</summary>
+                <div class="scrawlify-description">
+                    <p>Scrawlify is a browser-based text and Markdown editor built like an IDE for writing. Use the file explorer, split panes, and Markdown preview to draft formatted messages, discussion posts, and GitHub README files.</p>
+                    <p>In the ASCII diagram editor, drag and drop shapes onto a grid, resize supported shapes, and draw lines and arrows. Insert the diagram as plain text and wrap it in a fenced Markdown code block to keep it aligned in your README.</p>
+                </div>
+            </details>
         </div>
     </aside>
     <div id="side-resizer" role="separator" aria-label="Resize file explorer"></div>

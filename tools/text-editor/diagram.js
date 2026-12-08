@@ -9,9 +9,7 @@
 //   AsciiDiagram.open({ container, side, baseText, owner, caretLine, onApply(text), onClose(reason), onFocus() })
 //       onApply gets the whole file with the drawing stamped into it.
 //   AsciiDiagram.remount(container, side)   -> move into a rebuilt window
-//   AsciiDiagram.close(reason)              -> leave diagram mode ('cancel', 'apply', ...)
-//
-// The diagram stays in memory until you clear it, so closing and reopening continues where you were.
+//   AsciiDiagram.close(reason)              -> leave diagram mode and stamp the drawing into the file
 (function () {
     'use strict';
 
@@ -769,7 +767,7 @@
                 <button type="button" class="btn" data-act="clear" title="Remove everything you've drawn (the file's text stays)">Clear</button>
                 <button type="button" class="btn" data-act="copy" title="Copy just the drawing">Copy</button>
                 <button type="button" class="btn dg-primary" data-act="insert" title="Write the drawing into the file">Done</button>
-                <button type="button" class="btn" data-act="close" title="Back to the text without changing the file (the drawing is kept)">Cancel</button>
+                <button type="button" class="btn" data-act="close" title="Save the drawing and return to the text">Back</button>
             </div>
             <div class="dg-stage-wrap"><div class="dg-stage"><pre class="dg-grid"></pre><div class="dg-overlay" tabindex="0" aria-label="Diagram canvas"></div></div></div>
             <div class="dg-foot"><span class="dg-size"></span></div>`;
@@ -857,7 +855,7 @@
         wirePointer();
         wireKeys();
 
-        dlg.querySelector('[data-act="close"]').addEventListener('click', () => close('cancel'));
+        dlg.querySelector('[data-act="close"]').addEventListener('click', () => close());
         dlg.querySelector('[data-act="clear"]').addEventListener('click', () => {
             if ((objs.length || Object.keys(paint).length) && !confirm('Clear the whole diagram?')) return;
             snapshot();
@@ -871,13 +869,7 @@
             catch { btn.textContent = 'Copy failed'; }
             setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
         });
-        dlg.querySelector('[data-act="insert"]').addEventListener('click', () => {
-            const text = mergedText();
-            const apply = onInsert;
-            objs = []; paint = {}; selected = null; history = []; future = [];   // now part of the file's text
-            close('apply');      // window goes back to text first, then the file is updated
-            apply?.(text);
-        });
+        dlg.querySelector('[data-act="insert"]').addEventListener('click', () => close());
         new ResizeObserver(() => { if (dlg.isConnected) measure(); }).observe(stage);
     }
 
@@ -1229,14 +1221,18 @@
         measure();
     }
 
-    function close(reason = 'cancel') {
+    function close(reason = 'apply') {
         if (!mounted) return;
+        const apply = onInsert;
+        const text = apply && (objs.length || Object.keys(paint).length) ? mergedText() : null;
+        objs = []; paint = {}; selected = null; history = []; future = [];
         mounted = false;
         dlg.remove();
         sideEl.remove();
         const done = onClose;
         onInsert = onClose = onFocus = null;
-        done?.(reason);
+        done?.(reason);   // restore the text editor before inserting for native undo
+        if (text !== null) apply(text);
     }
 
     const isOpen = () => mounted;

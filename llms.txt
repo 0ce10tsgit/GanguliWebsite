@@ -1,0 +1,7 @@
+# ganguli.dev
+
+> Oyon Ganguli’s personal site and browser-based tools.
+
+## Tools
+
+- [Scrawlify](https://ganguli.dev/tools/text-editor/): An IDE-style text and Markdown editor for writing formatted messages, discussion posts, and GitHub READMEs. It has a file explorer, split editing panes, and Markdown preview. The ASCII diagram editor supports drag-and-drop shapes, resizing supported shapes, and drawing lines and arrows. Diagrams are plain text and can be placed in fenced Markdown code blocks for GitHub. Files are saved in the browser’s local storage, not to a cloud account.

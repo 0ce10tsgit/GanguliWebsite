@@ -154,6 +154,11 @@ body.side-closed #sidebar, body.side-closed #side-resizer, #sidebar-scrim { disp
 .storage.full #storage-used { color: var(--danger); font-weight: 700; }
 .storage.full .storage-bar { border-color: var(--danger); }
 .side-foot .btn { width: 100%; font-size: 13px; padding: 6px 10px; }
+.scrawlify-about { margin-top: 6px; color: var(--text-dim); font-size: 13px; }
+.scrawlify-about summary { padding: 6px 2px; cursor: pointer; }
+.scrawlify-about summary:hover, .scrawlify-about summary:focus-visible { color: var(--text-bright); }
+.scrawlify-description { max-height: min(28dvh, 14rem); overflow: auto; padding: 2px 6px; line-height: 1.45; }
+.scrawlify-description p + p { margin-top: 8px; }
 
 /* Context menu */
 #ctx {
@@ -349,7 +354,8 @@ kbd {
     .side-head { flex-wrap: wrap; padding: 4px 6px; }
     .side-head .icon-btn { width: 40px; height: 44px; }
     .tree-row { height: 44px; }
-    .side-foot .btn { min-height: 44px; }
+    .side-foot .btn, .scrawlify-about summary { min-height: 44px; }
+    .scrawlify-about summary { padding-block: 12px; }
     .split.row { flex-direction: column; }
     .split.row > .divider { width: auto; height: 6px; cursor: row-resize; }
     .split.row > .divider::after { width: auto; height: 2px; }
