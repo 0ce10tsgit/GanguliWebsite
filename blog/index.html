@@ -11,7 +11,7 @@
     <style>
         html, body { margin: 0; height: 100%; background: #01080f; overflow: hidden; }
         #ascii { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
-        .post-video { position: fixed; border: 0; background: #000; z-index: 1; }
+        .post-video { position: fixed; border: 0; background: #000; z-index: 1; object-fit: contain; }
         .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     </style>
 </head>
@@ -406,8 +406,11 @@
   const imgLoaded = new Map();                // src -> HTMLImageElement (or null if it failed)
   const imgSrc = (file, name) => file.replace(/[^/]*$/, '') + name;   // images live next to the post's .txt
 
-  // a paragraph that is just <video URL "optional caption"> becomes an embedded player (16:9).
-  // Google Drive share links and YouTube links are turned into their embed URLs.
+  // a paragraph that is just <video URL "optional caption"> becomes a player (16:9).
+  // Video files (e.g. <video demo.mp4>, next to the post's .txt, or any .mp4/.webm URL) use a native
+  // <video> element: it works everywhere, including phones. Google Drive share links and YouTube links
+  // are turned into their embed iframes instead (Drive's embed is unreliable on mobile).
+  const VIDEO_FILE = /\.(mp4|webm|m4v|mov)(\?|#|$)/i;
   const VIDEO_TAG = /^<video\s+(\S+?)(?:\s+"([^"]*)")?\s*>$/i;
   function embedUrl(url) {
     const drive = url.match(/drive\.google\.com\/file\/d\/([\w-]+)/);
@@ -424,8 +427,20 @@
       im.onload = () => { imgLoaded.set(src, im); res(); };
       im.onerror = () => { imgLoaded.set(src, null); res(); };
       im.src = src;
-    })));
+    })).concat(videoFiles(file, text).filter(src => !videoAspect.has(src)).map(src => new Promise(res => {
+      // native videos: read just the metadata so the player gets the video's real shape (portrait/landscape)
+      const v = document.createElement('video');
+      v.preload = 'metadata';
+      const done = a => { videoAspect.set(src, a); v.removeAttribute('src'); v.load(); res(); };
+      v.onloadedmetadata = () => done(v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9);
+      v.onerror = () => done(16 / 9);
+      setTimeout(() => { if (!videoAspect.has(src)) done(16 / 9); }, 4000);   // never hold the post up for long
+      v.src = src;
+    }))));
   }
+  const videoAspect = new Map();              // native video src -> width / height
+  const videoFiles = (file, text) => text.replace(/\r/g, '').split(/\n[ \t]*\n/).map(p => p.trim().match(VIDEO_TAG))
+    .filter(m => m && VIDEO_FILE.test(m[1])).map(m => /^https?:/i.test(m[1]) ? m[1] : imgSrc(file, m[1]));
 
   // shrink ascii art to at most maxW columns by sampling rows and columns at the same step (keeps its shape)
   function fitArt(lines, maxW, maxH) {
@@ -470,10 +485,13 @@
       if (i) pp.lines.push('');
       const vid = para.trim().match(VIDEO_TAG);
       if (vid) {
-        let cw = W, rh = Math.max(1, Math.round(cw * CELL_W / (16 / 9) / CELL_H));
-        const maxRows = Math.max(4, pp.view - 2);
-        if (rh > maxRows) { rh = maxRows; cw = Math.max(1, Math.round(rh * CELL_H * (16 / 9) / CELL_W)); }
-        pp.videos.push({ li: pp.lines.length, rows: rh, c: pp.c0 + Math.floor((W - cw) / 2), cols: cw, src: embedUrl(vid[1]) });
+        const native = VIDEO_FILE.test(vid[1]);
+        const src = native ? (/^https?:/i.test(vid[1]) ? vid[1] : imgSrc(pp.file, vid[1])) : embedUrl(vid[1]);
+        const aspect = (native && videoAspect.get(src)) || 16 / 9;
+        let cw = W, rh = Math.max(1, Math.round(cw * CELL_W / aspect / CELL_H));
+        const maxRows = Math.max(4, pp.view - 2);                    // never taller than the reading area
+        if (rh > maxRows) { rh = maxRows; cw = Math.max(1, Math.round(rh * CELL_H * aspect / CELL_W)); }
+        pp.videos.push({ li: pp.lines.length, rows: rh, c: pp.c0 + Math.floor((W - cw) / 2), cols: cw, native, src });
         for (let r = 0; r < rh; r++) pp.lines.push('');
         if (vid[2]) pp.lines.push(...wrapText(vid[2], W));
         return;
@@ -630,11 +648,19 @@
         live.add(v.src);
         let f = videoEls.get(v.src);
         if (!f) {
-          f = document.createElement('iframe');
+          if (v.native) {
+            f = document.createElement('video');
+            f.controls = true;
+            f.playsInline = true;              // iOS: play in the page instead of forcing fullscreen
+            f.preload = 'metadata';
+            f.src = v.src + (/#/.test(v.src) ? '' : '#t=0.001');   // iOS shows the first frame as the poster
+          } else {
+            f = document.createElement('iframe');
+            f.src = v.src;
+            f.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
+            f.allowFullscreen = true;
+          }
           f.className = 'post-video';
-          f.src = v.src;
-          f.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
-          f.allowFullscreen = true;
           f.title = 'Video';
           document.body.appendChild(f);
           videoEls.set(v.src, f);
@@ -646,7 +672,9 @@
         f.style.width = v.cols * CELL_W + 'px';
         f.style.height = h + 'px';
         f.style.opacity = a;
-        f.style.clipPath = `inset(${Math.max(0, top - y)}px 0 ${Math.max(0, y + h - bottom)}px 0)`;
+        const clipT = Math.max(0, top - y), clipB = Math.max(0, y + h - bottom);
+        // only clip while partly scrolled out: iOS Safari renders clipped iframes/videos unreliably
+        f.style.clipPath = clipT || clipB ? `inset(${clipT}px 0 ${clipB}px 0)` : '';
       }
     }
     for (const [src, f] of videoEls) if (!live.has(src)) { f.remove(); videoEls.delete(src); }

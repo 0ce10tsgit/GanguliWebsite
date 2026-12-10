@@ -23,13 +23,18 @@ for slug, label in re.findall(r'<a href="([a-z0-9-]+)/">(.*?)</a>', nav):
             body.append(f'<img src="../posts/{img[1]}" alt="">')
         elif vid:
             src = vid[1]
+            caption = f'<p>{escape(vid[2])}</p>' if vid[2] else ''
+            if re.search(r'\.(mp4|webm|m4v|mov)(\?|#|$)', src, re.I):
+                if not re.match(r'https?:', src, re.I):
+                    src = f'../posts/{src}'
+                body.append(f'<video src="{escape(src)}#t=0.001" controls playsinline preload="metadata" style="display:block;max-width:100%;max-height:80vh;margin:auto"></video>{caption}')
+                continue
             drive = re.search(r'drive\.google\.com/file/d/([\w-]+)', src)
             yt = re.search(r'(?:youtube\.com/watch\?v=|youtu\.be/)([\w-]+)', src)
             if drive:
                 src = f'https://drive.google.com/file/d/{drive[1]}/preview'
             elif yt:
                 src = f'https://www.youtube.com/embed/{yt[1]}'
-            caption = f'<p>{escape(vid[2])}</p>' if vid[2] else ''
             body.append(f'<iframe src="{escape(src)}" title="Video" allow="autoplay; fullscreen" allowfullscreen style="width:100%;aspect-ratio:16/9;border:0"></iframe>{caption}')
         else:
             body.append(f'<p>{escape(block.strip())}</p>')

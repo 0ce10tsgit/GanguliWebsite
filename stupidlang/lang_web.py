@@ -388,7 +388,7 @@ def rd_line(line):
   global commands
   global store_exceptions
   args = None
-  tosend = ''
+  call_args = []
   do_eval = True
   parse = line.split(' ')
   for cmd in commands:
@@ -401,10 +401,10 @@ def rd_line(line):
       for arg in args:
         if arg != '':
           if do_eval:
-            tosend += '"' + str(eval_key(arg)) + '"' + ','
+            call_args.append(str(eval_key(arg)))
           else:
-            tosend += '"' + str(arg) + '"' + ','
-      eval(cmd_do + '(' + tosend + ')')
+            call_args.append(str(arg))
+      globals()[cmd_do](*call_args)
       return True
   output_method("failed")
 settings = {

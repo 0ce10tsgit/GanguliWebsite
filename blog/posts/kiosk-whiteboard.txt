@@ -22,7 +22,7 @@ and being able to just yap and see what I need triaged and stylized into making 
 
 Below is a demo from when I was doing a bunch of development with it.
 
-<video https://drive.google.com/file/d/1NOtNadkUHrhEqeBkBVbFW3OCgqjSlM7w/view?usp=sharing>
+<video kiosk-demo.mp4>
 
 While there haven't been many additions lately, I am in the process of acquiring a 6 DOF cobot arm, and am hoping to add more physical controls
 to keep me on task (thinking a Nerf gun or pom poms, we'll see).
