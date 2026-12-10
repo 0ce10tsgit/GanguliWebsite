@@ -50,11 +50,12 @@ const DEFAULT_SETTINGS = Object.freeze({
     roadBlueTintMin: 17,
     roadBlueTintMax: 25,
     roadDilation: 1,
-    blueGreySplit: 0.09,
+    blueGreySplit: 0.167,
     blueGreyMinBlue: 0.05,
     coastCleanup: 1,
     waterDespeckle: 1,
     killTolerance: 8,
+    gapBridge: 4,
     autoRotateSpeed: 0.3,
     showRoadDebug: false,
     oceanHexes: true,
@@ -162,7 +163,7 @@ const OCEAN_TILE_COLORS = [
 
 // Water and the darker roads are one blue-grey family split by a single line: green-over-red as a
 // share of brightness. Water samples sit at 0.146-0.172, road samples at 0.022-0.110, so the
-// "Water/road split" slider (blueGreySplit, default 0.15, set by the user after trying 0.02 and 0.115).
+// "Water/road split" slider (blueGreySplit, default 0.167, set by the user after trying 0.02, 0.115, 0.15 and 0.09).
 // "Blue-grey min" (blueGreyMinBlue)
 // is the blue lean (b-r)/br needed to be in the family at all, which keeps flat greys (#1c1c1c building) out.
 const BLUE_GREY = { brightnessMin: 25, brightnessMax: 70, maxGreenShare: 0.25, maxBlueShare: 0.45 };
@@ -536,6 +537,7 @@ let frame = 0;
 let pixelData = null;
 let roadMask = null;
 let rawRoadMask = null;
+let waterMask = null; // 1 = water pixel (raw tile colors); particles die on it
 // road mask size in px (square). Set from the mask canvas in processRoadMask: the full-res near area
 // on PC (e.g. 13x13 tiles = 3328px), the 4x4 inner area (CANVAS_PX) on mobile.
 let maskPx = CANVAS_PX;
@@ -1070,6 +1072,7 @@ function resetRoadData() {
     pixelData = null;
     roadMask = null;
     rawRoadMask = null;
+    waterMask = null;
     nearCenterPixels = new Int32Array(0);
     centerRoadPx = maskPx >> 1;
     centerRoadPy = maskPx >> 1;
@@ -1098,6 +1101,146 @@ function dilateMask(source) {
         next[i] = rows[i] | (i >= w ? rows[i - w] : 0) | (i < size - w ? rows[i + w] : 0);
     }
     return next;
+}
+
+// gap bridging: road pieces that are NOT connected but come within settings.gapBridge px of each other
+// get joined by a 1 px straight line (thickened later by dilation like the rest of the mask).
+// Multi-source BFS: every road component grows outward through non-road, non-water pixels for
+// ceil(gap/2) steps; where two different components' fronts touch, the pixels they grew from are a
+// candidate pair. Each pair of components keeps only its closest pair, and a bridge is skipped if its
+// line would cross water. Components under GAP_MIN_COMPONENT px are specks and are left alone.
+const GAP_MIN_COMPONENT = 10;
+function bridgeGaps(mask, water, gap) {
+    const w = maskPx;
+    const size = mask.length;
+    // 1. label 8-connected road components
+    const comp = new Int32Array(size); // 0 = none, else component id (1-based)
+    const compSize = [0];
+    const stack = new Int32Array(size);
+    let next = 0;
+    for (let i = 0; i < size; i++) {
+        if (!mask[i] || comp[i]) continue;
+        next++;
+        let count = 0;
+        let top = 0;
+        stack[top++] = i;
+        comp[i] = next;
+        while (top) {
+            const j = stack[--top];
+            count++;
+            const x = j % w;
+            const y = (j / w) | 0;
+            for (let d = 0; d < 8; d++) {
+                const nx = x + DX8[d];
+                const ny = y + DY8[d];
+                if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
+                const k = ny * w + nx;
+                if (mask[k] && !comp[k]) {
+                    comp[k] = next;
+                    stack[top++] = k;
+                }
+            }
+        }
+        compSize.push(count);
+    }
+    if (next < 2) return 0;
+
+    // 2. grow every real component outward; seeds are its edge pixels
+    const maxSteps = Math.ceil(gap / 2);
+    const dist = new Uint8Array(size).fill(255);
+    const origin = new Int32Array(size).fill(-1);
+    const queue = stack; // reuse
+    let qHead = 0;
+    let qTail = 0;
+    for (let i = 0; i < size; i++) {
+        if (!mask[i]) continue;
+        dist[i] = 0;
+        origin[i] = i;
+        if (compSize[comp[i]] < GAP_MIN_COMPONENT) continue;
+        const x = i % w;
+        const y = (i / w) | 0;
+        for (let d = 0; d < 8; d++) {
+            const nx = x + DX8[d];
+            const ny = y + DY8[d];
+            if (nx >= 0 && ny >= 0 && nx < w && ny < w && !mask[ny * w + nx]) {
+                queue[qTail++] = i;
+                break;
+            }
+        }
+    }
+    const gap2 = gap * gap;
+    const best = new Map(); // component pair -> [d2, a, b]
+    while (qHead < qTail) {
+        const a = queue[qHead++];
+        const ca = comp[a];
+        const oa = origin[a];
+        const ax = a % w;
+        const ay = (a / w) | 0;
+        for (let d = 0; d < 8; d++) {
+            const nx = ax + DX8[d];
+            const ny = ay + DY8[d];
+            if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
+            const b = ny * w + nx;
+            if (dist[b] === 255) {
+                if (water && water[b]) continue;
+                if (dist[a] >= maxSteps) continue;
+                dist[b] = dist[a] + 1;
+                origin[b] = oa;
+                comp[b] = ca;
+                queue[qTail++] = b;
+                continue;
+            }
+            const cb = comp[b];
+            if (cb === ca || compSize[cb] < GAP_MIN_COMPONENT) continue;
+            const ob = origin[b];
+            const dx = (oa % w) - (ob % w);
+            const dy = ((oa / w) | 0) - ((ob / w) | 0);
+            const d2 = dx * dx + dy * dy;
+            if (d2 > gap2) continue;
+            const key = ca < cb ? ca * 1048576 + cb : cb * 1048576 + ca;
+            const prev = best.get(key);
+            if (!prev || d2 < prev[0]) best.set(key, [d2, oa, ob]);
+        }
+    }
+
+    // 3. draw the bridges (Bresenham), skipping any that would cross water
+    let bridges = 0;
+    const line = [];
+    for (const [, a, b] of best.values()) {
+        let x0 = a % w;
+        let y0 = (a / w) | 0;
+        const x1 = b % w;
+        const y1 = (b / w) | 0;
+        const sx = x0 < x1 ? 1 : -1;
+        const sy = y0 < y1 ? 1 : -1;
+        const ddx = Math.abs(x1 - x0);
+        const ddy = -Math.abs(y1 - y0);
+        let err = ddx + ddy;
+        line.length = 0;
+        let wet = false;
+        for (;;) {
+            const i = y0 * w + x0;
+            if (water && water[i]) {
+                wet = true;
+                break;
+            }
+            line.push(i);
+            if (x0 === x1 && y0 === y1) break;
+            const e2 = 2 * err;
+            if (e2 >= ddy) {
+                err += ddy;
+                x0 += sx;
+            }
+            if (e2 <= ddx) {
+                err += ddx;
+                y0 += sy;
+            }
+        }
+        if (wet) continue;
+        for (const i of line) mask[i] = 1;
+        bridges++;
+    }
+    return bridges;
 }
 
 // the road color test used by detection (buildRoadMask) and the display recolor (road group).
@@ -1143,8 +1286,9 @@ function buildRoadMask() {
     const bgMaxSum = 3 * BLUE_GREY.brightnessMax;
     const split = settings.blueGreySplit;
     const minBlue = settings.blueGreyMinBlue;
-    // coast cleanup needs a water map from the raw colors (the stale lookup), built in the same pass
-    const water = settings.coastCleanup > 0 ? new Uint8Array(size) : null;
+    // water map from the raw colors, built in the same pass: particles die on it, and coast cleanup
+    // uses it as the stale lookup
+    const water = new Uint8Array(size);
     let anyWater = false;
 
     for (let i = 0, p = 0; i < size; i++, p += 4) {
@@ -1173,7 +1317,7 @@ function buildRoadMask() {
             if (green <= BLUE_GREY.maxGreenShare && blue >= minBlue && blue <= BLUE_GREY.maxBlueShare) {
                 if (green < split) {
                     base[i] = 1;
-                } else if (water) {
+                } else {
                     water[i] = 1;
                     anyWater = true;
                 }
@@ -1182,7 +1326,7 @@ function buildRoadMask() {
         }
         if (sum >= minSum && sum <= maxSum && tint >= minTint && tint <= maxTint) {
             base[i] = 1;
-        } else if (water && g > r) {
+        } else if (g > r) {
             for (let w = 0; w < waterKeys.length; w++) {
                 if (waterKeys[w] === key) {
                     water[i] = 1;
@@ -1194,16 +1338,18 @@ function buildRoadMask() {
     }
 
     rawRoadMask = base;
+    waterMask = water;
     // coast cleanup (same rule as the GPU recolor): road pixels with ORIGINAL water within
     // coastCleanup px stop being road. The water map is built from the raw colors once and never
     // updated, so removed road can't let water creep further along the road network.
-    if (water && anyWater) {
+    if (settings.coastCleanup > 0 && anyWater) {
         let nearWater = water;
         for (let k = 0; k < settings.coastCleanup; k++) nearWater = dilateMask(nearWater);
         for (let i = 0; i < size; i++) {
             if (base[i] && nearWater[i]) base[i] = 0;
         }
     }
+    if (settings.gapBridge > 0) bridgeGaps(base, water, settings.gapBridge);
     roadMask = base;
     for (let pass = 0; pass < settings.roadDilation; pass++) {
         roadMask = dilateMask(roadMask);
@@ -1258,6 +1404,11 @@ function findCenterRoad() {
         }
     }
     return false;
+}
+
+function isWaterPixel(px, py) {
+    if (!waterMask || px < 0 || py < 0 || px >= maskPx || py >= maskPx) return false;
+    return waterMask[py * maskPx + px] === 1;
 }
 
 function isKillColor(px, py) {
@@ -1367,11 +1518,11 @@ function buildSpawnPoints() {
     spawnPoints = [];
     const want = settings.spawnPointCount;
     const step = Math.max(1, Math.floor(pool.length / want));
-    // good spawn: an undilated road pixel, not a kill (bridge) color, at a junction-ish spot (3+ road neighbours)
+    // good spawn: an undilated road pixel, not a kill (bridge) color, not water, at a junction-ish spot (3+ road neighbours)
     const isGood = (i) => {
         const px = i % maskPx;
         const py = (i / maskPx) | 0;
-        return rawRoadMask[i] === 1 && !isKillColor(px, py) && roadNeighbors(px, py, -1, -1) >= 3;
+        return rawRoadMask[i] === 1 && !isKillColor(px, py) && !waterMask[i] && roadNeighbors(px, py, -1, -1) >= 3;
     };
     for (let s = 0; s < want && s * step < pool.length; s++) {
         // take the first good pixel in this candidate's window, else the candidate itself
@@ -1476,7 +1627,7 @@ function stepParticle(p) {
     }
 
     for (let s = 0; s < settings.stepsPerFrame; s++) {
-        if (isKillColor(p.px, p.py)) {
+        if (isKillColor(p.px, p.py) || isWaterPixel(p.px, p.py)) {
             respawnParticle(p);
             break;
         }
@@ -1495,6 +1646,11 @@ function stepParticle(p) {
         p.prevPy = p.py;
         p.px = _bestX;
         p.py = _bestY;
+        // entered water: kill it (respawn) before it gets drawn there
+        if (isWaterPixel(p.px, p.py)) {
+            respawnParticle(p);
+            break;
+        }
     }
 
     pixelToScene(p.px, p.py);

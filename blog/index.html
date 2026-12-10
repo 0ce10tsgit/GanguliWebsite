@@ -12,6 +12,9 @@
         html, body { margin: 0; height: 100%; background: #01080f; overflow: hidden; }
         #ascii { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
         .post-video { position: fixed; border: 0; background: #000; z-index: 1; object-fit: contain; }
+        /* fullscreen: drop the scroll clipping/fade that keep it inside the reading area */
+        .post-video:fullscreen { clip-path: none !important; opacity: 1 !important; visibility: visible !important; }
+        .post-video:-webkit-full-screen { clip-path: none !important; opacity: 1 !important; visibility: visible !important; }
         .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     </style>
 </head>
@@ -665,6 +668,7 @@
           document.body.appendChild(f);
           videoEls.set(v.src, f);
         }
+        if (f === (document.fullscreenElement || document.webkitFullscreenElement)) continue;   // leave it alone while fullscreen
         const hidden = y >= bottom || y + h <= top;
         f.style.visibility = hidden ? 'hidden' : 'visible';
         f.style.left = v.c * CELL_W + 'px';
