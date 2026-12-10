@@ -66,8 +66,7 @@
         <a class="dining-btn" href="playground/"><span class="btn-face">Map Playground</span></a>
         <a class="dining-btn" href="kanban/"><span class="btn-face">Some Projects</span></a>
         <a class="dining-btn" href="blog/#standin"><span class="btn-face">Blog</span></a>
-        <button class="dining-btn" id="tools-btn" type="button" aria-haspopup="dialog" aria-controls="tools-menu"><span class="btn-face">Tools</span></button>
-        <button class="dining-btn" id="trash-panda-login" type="button"><span class="btn-face">Trash Panda Login</span></button>
+        <button class="dining-btn" id="tools-btn" type="button" aria-haspopup="dialog" aria-controls="tools-menu"><span class="btn-face">My Tools</span></button>
         <!-- temporarily hidden
         <a class="dining-btn" href="dining/login.php"><span class="btn-face">RPI DINING</span></a>
         -->
@@ -89,11 +88,12 @@
 <dialog id="tools-menu" aria-labelledby="tools-menu-title">
   <div class="tools-menu-inner">
     <div class="tools-menu-head">
-        <h2 id="tools-menu-title">Tools</h2>
+        <h2 id="tools-menu-title">My Tools</h2>
         <button class="tools-menu-close" type="button" aria-label="Close tools menu">&times;</button>
     </div>
     <div class="tools-grid">
         <a class="dining-btn" href="tools/text-editor/"><span class="btn-face">Scrawlify</span></a>
+        <button class="dining-btn" id="trash-panda-login" type="button"><span class="btn-face">Trash Panda Login</span></button>
     </div>
   </div>
 </dialog>
@@ -104,6 +104,32 @@
     toolsMenu.querySelector('.tools-menu-close').addEventListener('click', () => toolsMenu.close());
     // Close when clicking the backdrop (outside the dialog box).
     toolsMenu.addEventListener('click', (e) => { if (e.target === toolsMenu) toolsMenu.close(); });
+
+    // Touch only: a tap shows the button fully pressed (the press animation is 0.12s), then
+    // replays the click so the link/button does its normal thing.
+    if (matchMedia('(pointer: coarse)').matches) {
+        const PRESS_MS = 140;
+        let replaying = false;
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('.dining-btn');
+            if (!btn || replaying || btn.disabled) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (btn.classList.contains('pressed')) return; // ignore double taps mid-press
+            btn.classList.add('pressed');
+            setTimeout(() => {
+                replaying = true;
+                btn.click();
+                replaying = false;
+                // links stay down while the next page loads; in-page buttons (Tools, login) pop back up
+                if (btn.tagName !== 'A') setTimeout(() => btn.classList.remove('pressed'), 200);
+            }, PRESS_MS);
+        }, true);
+        // coming back via the back button restores the page from cache: release any held button
+        addEventListener('pageshow', () => {
+            document.querySelectorAll('.dining-btn.pressed').forEach((b) => b.classList.remove('pressed'));
+        });
+    }
 </script>
 <script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
 <script>

@@ -62,7 +62,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     hexAmount: 0.02,
     hexSpeed: 0.8,
     waveLength: 12,
-    hexJitter: 0.15,
+    hexJitter: 0.4,
     shineAmount: 0.08,
     shineSharpness: 8,
     waveSmoothing: 0.5,
@@ -96,6 +96,13 @@ const DEFAULT_SETTINGS = Object.freeze({
 
 
 const settings = { ...DEFAULT_SETTINGS };
+// debug: override numeric/boolean settings from the URL, e.g. /?waveSmoothing=1&hexColorHoldMs=0
+for (const [key, raw] of new URLSearchParams(location.search)) {
+    if (!(key in DEFAULT_SETTINGS)) continue;
+    const def = DEFAULT_SETTINGS[key];
+    if (typeof def === 'number' && Number.isFinite(Number(raw))) settings[key] = Number(raw);
+    else if (typeof def === 'boolean') settings[key] = raw === '1' || raw === 'true';
+}
 
 const $status = document.getElementById('status');
 function status(msg) {
@@ -305,7 +312,14 @@ vec2 hexCenter(vec2 p) {
     vec4 h = vec4(p - c.xy * s, p - (c.zw + 0.5) * s);
     return dot(h.xy, h.xy) < dot(h.zw, h.zw) ? c.xy * s : (c.zw + 0.5) * s;
 }
-float hexHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// sin-free hash (Hoskins hash12). The old fract(sin(dot(p, big)) * 43758.5453) fed sin() arguments
+// around 20000; mobile GPUs evaluate that with too little precision, so some hexes got broken jitter
+// values and the wave stuttered on them. Inputs here are small integer cell ids.
+float hexHash(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
 ${CLOUD_GLSL}`)
             .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_MAP
@@ -316,7 +330,9 @@ if (uHexOn > 0.5) {
         // each hex reads a sine wave travelling along +x; jitter adds a bit of per-hex noise.
         // smoothing samples partway toward the pixel so the peak glides instead of hopping hex to hex
         vec2 center = hexCenter(vHexPos / uHexSize) * uHexSize;
-        float jitter = (hexHash(center) - 0.5) * uHexJitter * 6.2831853;
+        // integer cell id: hex centers sit on a (0.5, 0.866) * size half-grid
+        vec2 cellId = floor(center / (uHexSize * vec2(0.5, 0.8660254)) + 0.5);
+        float jitter = (hexHash(cellId) - 0.5) * uHexJitter * 6.2831853;
         float x = mix(center.x, vHexPos.x, uWaveSmoothing);
         float wave = sin(x * 6.2831853 / uWaveLength - uTime * uHexSpeed + jitter);
         float shine = pow(max(wave, 0.0), uShineSharpness) * uShineAmount;
@@ -353,6 +369,13 @@ addOceanHexes(mapMat);
 const mapPlane = new THREE.Mesh(new THREE.PlaneGeometry(VISUAL_GROUND_SIZE, VISUAL_GROUND_SIZE), mapMat);
 mapPlane.rotation.x = -Math.PI / 2;
 mapPlane.position.y = -0.01;
+// The two map planes are 0.01 apart. Phones' low depth precision can't tell them apart at the
+// camera distance, so they z-fought and the water flickered where the two textures differ.
+// Layer them by draw order instead: no depth test/write, outer first, inner always on top.
+// Everything else in the scene sits above the map, so nothing needs the map's depth.
+mapMat.depthTest = false;
+mapMat.depthWrite = false;
+mapPlane.renderOrder = -2;
 scene.add(mapPlane);
 
 const innerMapMat = new THREE.MeshBasicMaterial({ color: 0x080810 });
@@ -361,6 +384,9 @@ syncHexUniforms();
 const innerMapPlane = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), innerMapMat);
 innerMapPlane.rotation.x = -Math.PI / 2;
 innerMapPlane.position.y = 0.0;
+innerMapMat.depthTest = false;
+innerMapMat.depthWrite = false;
+innerMapPlane.renderOrder = -1;
 scene.add(innerMapPlane);
 
 // cloud layer: one transparent plane at cloud height (parallax as the camera orbits).
@@ -1826,6 +1852,30 @@ function updateUiShadow(nowMs) {
 // (stepInterval frames at 60fps) and are interpolated, so speed doesn't depend on frame rate
 let stepAcc = 0;
 let lastFrameMs = performance.now();
+// Water wave clock. The color hold is counted in whole frames from a smoothed frame time, not
+// compared against raw ms: 32ms is only ~1ms over 2 frames at 60Hz (or 3 at 90Hz, 4 at 120Hz), so
+// phone frame jitter flipped the hold between 2 and 3 frames and the wave stuttered. The phase is
+// also wrapped to one wave period so sin() stays precise on mobile GPUs after the page is open a while.
+let frameMsAvg = 1000 / 60;
+let hexHoldFrames = 2;
+let hexFramesSince = 0;
+let hexPhaseTime = 0;
+let hexPendingMs = 0;
+function updateHexClock(dtMs) {
+    if (dtMs > 0 && dtMs < 100) frameMsAvg += (dtMs - frameMsAvg) * 0.05;
+    // hysteresis so a frame time sitting between two counts doesn't flap
+    const ideal = settings.hexColorHoldMs / frameMsAvg;
+    if (Math.abs(ideal - hexHoldFrames) > 0.65) hexHoldFrames = Math.round(ideal);
+    hexHoldFrames = Math.max(1, hexHoldFrames);
+    hexPendingMs += dtMs;
+    if (++hexFramesSince < hexHoldFrames) return;
+    hexFramesSince = 0;
+    const period = (2 * Math.PI) / Math.max(settings.hexSpeed, 1e-3);
+    hexPhaseTime = (hexPhaseTime + hexPendingMs / 1000) % period;
+    hexPendingMs = 0;
+    hexUniforms.uTime.value = hexPhaseTime;
+}
+
 (function animate() {
     requestAnimationFrame(animate);
     frame++;
@@ -1848,9 +1898,7 @@ let lastFrameMs = performance.now();
         stepAcc = 0;
     }
 
-    if (nowMs - hexUniforms.uTime.value * 1000 >= settings.hexColorHoldMs) {
-        hexUniforms.uTime.value = nowMs / 1000;
-    }
+    updateHexClock(dtMs);
     updateClouds(dtMs / 1000);
     controls.update(dtMs / 1000);
     updateUiShadow(nowMs);

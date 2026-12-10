@@ -99,6 +99,20 @@
           "links": [{ "url": "https://lnkd.in/p/g-qpSjwm", "text": "Writeup" }]
         },
         {
+          "title": "Scrawlify: my IDE-style text editor",
+          "type": "story",
+          "priority": "medium",
+          "labels": ["ML", "VERY WIP"],
+          "links": [{ "url": "../tools/text-editor/", "text": "Try it" }],
+          "description": "IDE-style text and Markdown editor with a file explorer, split panes, Markdown preview and a drag-and-drop ASCII diagram editor."
+        },
+        {
+          "title": "Trash Panda: personal cloud-based, private-access video library",
+          "type": "story",
+          "priority": "medium",
+          "labels": ["Azure", "Terraform"]
+        },
+        {
           "title": "Smart-grep: rapid RAG for smarter search",
           "type": "story",
           "priority": "low",

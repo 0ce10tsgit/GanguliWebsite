@@ -206,6 +206,7 @@ function applyDocStyle(id) {
         const select = pane.querySelector('.pane-font');
         if (select) select.value = fontFor(doc.font).id;
         applyDocColors(doc, pane);
+        if (isMarkdownName(doc.name)) applyMarkdownMode(id, pane);
     }
     applyZoom(doc, pane);
 }
@@ -309,6 +310,24 @@ function fromDocs(list) {
     return { docs, layout: defaultLayout(ids), focused: ids[0] };
 }
 
+// Word completion settings (changed from the Autocomplete panel in the header).
+const AC_DEFAULTS = { enabled: true, max: 50, minPrefix: 3, rememberSec: 5, fix: true, fixWords: 5, runOn: false, runOnWords: 25, runOnPause: 6 };
+function normalizeAutocomplete(a) {
+    const num = (v, lo, hi, d) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : d;
+    a = a && typeof a === 'object' ? a : {};
+    return {
+        enabled: typeof a.enabled === 'boolean' ? a.enabled : AC_DEFAULTS.enabled,
+        max: num(a.max, 1, 200, AC_DEFAULTS.max),
+        minPrefix: num(a.minPrefix, 1, 10, AC_DEFAULTS.minPrefix),
+        rememberSec: num(a.rememberSec, 0, 30, AC_DEFAULTS.rememberSec),
+        fix: typeof a.fix === 'boolean' ? a.fix : AC_DEFAULTS.fix,   // offer fixes for misspelled words
+        fixWords: num(a.fixWords, 1, 20, AC_DEFAULTS.fixWords),     // keep the fix hint up for this many more words
+        runOn: typeof a.runOn === 'boolean' ? a.runOn : AC_DEFAULTS.runOn,   // purple underline on run-on sentences
+        runOnWords: num(a.runOnWords, 10, 60, AC_DEFAULTS.runOnWords),     // words a sentence (or a pause-free stretch) may have
+        runOnPause: num(a.runOnPause, 0, 15, AC_DEFAULTS.runOnPause),      // extra words allowed per comma, semicolon, dash...
+    };
+}
+
 // Fill in anything older saved versions didn't have.
 function normalize(s) {
     s.docs ||= {};
@@ -317,6 +336,7 @@ function normalize(s) {
     s.cached = Array.isArray(s.cached) ? s.cached : [];
     s.sidebar = { width: s.sidebar?.width ?? 240 };
     s.dictionary = Array.isArray(s.dictionary) ? s.dictionary : [];   // words you added to the spell checker
+    s.autocomplete = normalizeAutocomplete(s.autocomplete);
     for (const d of Object.values(s.docs)) if (!d.folder || !s.folders[d.folder]) d.folder = null;
     for (const f of Object.values(s.folders)) if (!f.parent || !s.folders[f.parent]) f.parent = null;
     return s;
@@ -662,7 +682,10 @@ function render({ stash = true, focus = true } = {}) {
     editors.clear();
     lintViews.clear();
     spellViews.clear();
+    runOnViews.clear();
     hideSpellPopup();
+    hideCompletion();
+    clearPendingFix();
     workspace.replaceChildren(state.layout ? buildNode(state.layout) : buildEmpty());
     for (const [id, ta] of editors) {
         const d = state.docs[id];
@@ -815,6 +838,61 @@ function buildNode(node) {
     return el;
 }
 
+const COPY_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="9" rx="1"/><path d="M10.5 5.5v-3a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h2"/></svg>';
+const CHECK_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';
+
+// Copy a pane's whole file to the clipboard, with a brief checkmark as feedback.
+async function copyPane(id, btn) {
+    const text = editors.get(id)?.value ?? state.docs[id]?.text ?? '';
+    let ok = true;
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch {
+        // Fallback for browsers/contexts without the async clipboard API.
+        const tmp = document.createElement('textarea');
+        tmp.value = text;
+        tmp.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+        document.body.append(tmp);
+        tmp.select();
+        try { ok = document.execCommand('copy'); } catch { ok = false; }
+        tmp.remove();
+    }
+    clearTimeout(btn._copyTimer);
+    btn.innerHTML = ok ? CHECK_ICON : '!';
+    btn.classList.toggle('copied', ok);
+    btn.title = ok ? 'Copied!' : 'Copy failed';
+    btn._copyTimer = setTimeout(() => {
+        btn.innerHTML = COPY_ICON;
+        btn.classList.remove('copied');
+        btn.title = 'Copy file contents';
+    }, 1200);
+}
+
+const IMAGE_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1"/><circle cx="5.5" cy="6" r="1.3"/><path d="M1.5 11.5l3.8-3.6 2.7 2.5 2.5-2.4 4 3.8"/></svg>';
+
+// Snapshot: a crop box over the window (whole window by default) that saves a PNG.
+function toggleSnapshot(id) {
+    const pane = workspace.querySelector(`.pane[data-id="${id}"]`);
+    const body = pane?.querySelector('.pane-body');
+    const doc = state.docs[id];
+    if (!body || !doc || !window.Snapshot) return;
+    if (Snapshot.isOpen(body)) { Snapshot.close(); return; }
+    const btn = pane.querySelector('.pane-actions .snap');
+    setFocused(id);
+    hideSpellPopup();
+    Snapshot.open({
+        container: body,
+        filename: doc.name.replace(/\.[^.\s]+$/, '') || 'snapshot',
+        onClose: () => {
+            btn?.setAttribute('aria-pressed', 'false');
+            if (btn?.isConnected) focusPane(id);
+            queueMicrotask(updateHints);
+        },
+    });
+    btn?.setAttribute('aria-pressed', 'true');
+    updateHints();
+}
+
 function buildPane(id) {
     const doc = state.docs[id];
     const pane = document.createElement('section');
@@ -852,7 +930,9 @@ function buildPane(id) {
         b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
         return b;
     };
+    const copyBtn = mkBtn(COPY_ICON, 'Copy file contents', () => copyPane(id, copyBtn), 'copy');
     actions.append(
+        copyBtn,
         mkBtn('<span class="icon-split v"></span>', 'Split left/right (Ctrl+Shift+( )', () => splitPane(id, 'row')),
         mkBtn('<span class="icon-split h"></span>', 'Split top/bottom (Ctrl+Shift+) )', () => splitPane(id, 'col')),
         mkBtn('&times;', 'Close pane (Ctrl+Shift+X). The file stays in the explorer.', () => closePane(id), 'close'),
@@ -898,13 +978,15 @@ function buildPane(id) {
     ta.spellcheck = !lintable && !useCustomSpelling;
     ta.placeholder = 'Start typing...';
     if (lintable) ta.placeholder = '{ }';
+    const snapBtn = mkBtn(IMAGE_ICON, 'Snapshot: save this window (or part of it) as a PNG', () => toggleSnapshot(id), 'snap');
+    snapBtn.setAttribute('aria-pressed', 'false');
     if (meta) {
-        actions.prepend(buildZoomControls(id));
+        actions.prepend(snapBtn, buildZoomControls(id));
     } else {
         loadFont(doc.font);
         ta.style.fontFamily = fontFor(doc.font).stack;
         const colors = FILE_COLORS.map(setting => buildColorInput(id, pane, setting));
-        actions.prepend(buildFontSelect(id, ta), ...colors, buildZoomControls(id));
+        actions.prepend(snapBtn, buildFontSelect(id, ta), ...colors, buildZoomControls(id));
     }
     ta.addEventListener('focus', () => setFocused(id));
     ta.addEventListener('input', () => {
@@ -923,9 +1005,11 @@ function buildPane(id) {
     if (meta) ta.addEventListener('blur', () => { if (!doc.error) syncMeta(doc.owner, { force: true }); });
     if (lintable) ta.addEventListener('scroll', () => scrollLint(id), { passive: true });
     if (useCustomSpelling) wireSpellHover(id, ta);
+    if (!lintable) wireCompletion(id, ta);   // does nothing while turned off in the Autocomplete panel
     ['select', 'keyup', 'mouseup', 'blur'].forEach(ev => ta.addEventListener(ev, () => updateCounts(id)));
     ta.addEventListener('scroll', savePositionSoon, { passive: true });
     ta.addEventListener('keydown', (e) => {
+        if (completionKey(id, e)) return;   // Tab / arrows / Esc while a word completion is showing
         if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
             e.preventDefault();
             ta.setRangeText('\t', ta.selectionStart, ta.selectionEnd, 'end');
@@ -961,6 +1045,7 @@ function buildPane(id) {
     else if (useCustomSpelling) body.append(buildSpellLayer(id, ta));
     else body.append(ta);
     if (markdown) body.append(buildMarkdownView(id));
+    if (!lintable) attachRunOn(id, ta, body);   // purple run-on underlines (when turned on in the Autocomplete panel)
     pane.append(head, body);
     if (!meta) applyDocColors(doc, pane);
     updatePaneTitle(id, pane);
@@ -1142,7 +1227,13 @@ function applyMarkdownMode(id, pane = workspace.querySelector(`.pane[data-id="${
     toggle?.setAttribute('aria-pressed', on);
     if (toggle) toggle.lastChild.textContent = on ? 'Rendered' : 'Render';
     const preview = pane.querySelector('.md-preview');
-    if (preview) preview.style.fontFamily = doc.font ? fontFor(doc.font).stack : '';
+    if (preview) {
+        // Body and headings both follow the file's font; without one, the site defaults apply.
+        const stack = doc.font ? fontFor(doc.font).stack : '';
+        preview.style.fontFamily = stack;
+        if (stack) preview.style.setProperty('--md-font', stack);
+        else preview.style.removeProperty('--md-font');
+    }
     if (on) renderMarkdown(id, preview);   // pass the view: the pane may not be on the page yet
 }
 
@@ -1171,7 +1262,7 @@ function toggleMarkdown(id, force) {
 // Misspelled words get an underline drawn on a copy of the text behind the textarea (the same
 // trick as the JSON checker). Hover one for a moment to see the top 3 fixes; click to apply.
 // Right-click is left as the normal browser menu.
-const CUSTOM_SPELLCHECK = false;   // Disabled for now; re-enabling also requires loading spell.js.
+const CUSTOM_SPELLCHECK = false;   // Disabled for now (spell.js is loaded for word completion).
 const spellViews = new Map();   // file id -> { ta, backdrop, misses: [{ start, end, word }], timer }
 const ignoredWords = new Set();  // "Ignore" (this session only)
 const SPELL_HOVER_MS = 350;
@@ -1378,6 +1469,713 @@ function applySpellFix(id, miss, replacement) {
         ta.dispatchEvent(new Event('input'));
     }
 }
+
+// ---- Word completion ----
+// While you type a word, count how many dictionary words start with what you have so far. Once that
+// drops to the set limit or fewer, list them under the caret: Tab accepts, Up/Down pick, Esc hides.
+// Settings live in state.autocomplete (see AC_DEFAULTS):
+//   enabled, max (show the list at this many words left or fewer), minPrefix (letters typed first),
+//   rememberSec (how long a filled-in word can still be cycled after you move away).
+const acCfg = () => state.autocomplete;
+const acStats = { lookups: 0, last: null, fixChecks: 0, lastFix: null, runOns: 0, runOnMs: 0 };   // for the panel: last prefix looked up, its count, time taken
+// Words Tab filled in lately: { id, start, word, words, index, typed, len (text length then), until }.
+// Put the caret back at the end of one (or delete what you typed after it) and Tab cycles it again.
+const recentFills = [];
+// current: the text now sitting at start..end (what you typed, or the word Tab put in).
+// cycling: a word was just accepted; Tab again swaps it for the next option in the same list.
+// While cycling, the word just gets an underline with a small tab under it (mark), not the whole list,
+// unless that tab was clicked (expanded).
+// kind: 'complete' (finishing a word) or 'fix' (replacing a misspelled one); after: how far past the
+// word the caret may be for Tab to still cycle it.
+const completion = { id: null, kind: 'complete', after: 0, start: 0, end: 0, typed: '', current: '', words: [], index: 0, cycling: false, expanded: false, el: null, mark: null };
+
+function wireCompletion(id, ta) {
+    ta.addEventListener('input', (e) => {
+        if (!e.inputType?.startsWith('insert') || e.inputType === 'insertFromPaste') {
+            hideCompletion();
+            if (pendingFix && !pendingFixValid(id)) clearPendingFix();
+            if (e.inputType?.startsWith('delete')) restoreFill(id, ta);   // backspaced back to a filled word
+            return;
+        }
+        if (pendingFix && !pendingFixValid(id)) clearPendingFix();
+        updateCompletion(id, ta);
+        // Just finished a word (space, punctuation, Enter)? If it isn't a real word, offer fixes.
+        const sep = e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph' ? '\n' : e.data;
+        if (sep && /^[\s.,;:!?)\]}"”]+$/.test(sep)) checkLastWord(id, ta);
+    });
+    ['blur', 'mousedown', 'scroll'].forEach(ev => ta.addEventListener(ev, () => { hideCompletion(); clearPendingFix(); }, { passive: true }));
+    // Arrowing or clicking back onto a filled word shows its marker again.
+    ta.addEventListener('keyup', (e) => {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key) && completion.id !== id) restoreFill(id, ta);
+    });
+    ta.addEventListener('mouseup', () => setTimeout(() => { if (completion.id !== id) restoreFill(id, ta); }));
+}
+
+// Remember the word Tab just put in (each Tab restarts its 5 seconds).
+function rememberFill(ta) {
+    const c = completion;
+    pruneFills();
+    const i = recentFills.findIndex(f => f.id === c.id && f.start === c.start);
+    if (i >= 0) recentFills.splice(i, 1);
+    recentFills.push({ id: c.id, kind: c.kind, start: c.start, word: c.current, words: c.words, index: c.index, typed: c.typed, len: ta.value.length, until: Date.now() + acCfg().rememberSec * 1000 });
+}
+
+function pruneFills() {
+    const now = Date.now();
+    for (let i = recentFills.length - 1; i >= 0; i--) if (recentFills[i].until < now) recentFills.splice(i, 1);
+}
+
+// The remembered word the caret is in (or just after), if it's still there unchanged.
+// Edits earlier in the text shift it, so also look where it would have moved to.
+function findFill(id, ta) {
+    pruneFills();
+    const caret = ta.selectionStart, text = ta.value;
+    if (caret !== ta.selectionEnd) return null;
+    for (let i = recentFills.length - 1; i >= 0; i--) {
+        const f = recentFills[i];
+        if (f.id !== id) continue;
+        for (const s of new Set([f.start, f.start + text.length - f.len])) {
+            const e = s + f.word.length;
+            if (s < 0 || caret <= s || caret > e || text.slice(s, e) !== f.word) continue;
+            if (/[\w'\u2019]/.test(text[s - 1] || '') || /[\w'\u2019]/.test(text[e] || '')) continue;   // now part of a longer word
+            f.start = s;
+            f.len = text.length;
+            return f;
+        }
+    }
+    return null;
+}
+
+// Pick a remembered word back up: show its marker, ready for Tab to move to the next option.
+function restoreFill(id, ta) {
+    if (!acCfg().enabled || !ta) return false;
+    const f = findFill(id, ta);
+    if (!f) return false;
+    Object.assign(completion, { id, kind: f.kind, start: f.start, end: f.start + f.word.length, after: 0, typed: f.typed, current: f.word, words: f.words, index: f.index, cycling: true, expanded: false });
+    showCompletion(ta);
+    return true;
+}
+
+function updateCompletion(id, ta) {
+    if (!window.Spell || !acCfg().enabled) { hideCompletion(); return; }
+    const { max, minPrefix } = acCfg();
+    if (!Spell.ready) { Spell.load().catch(err => console.warn('Word completion unavailable:', err)); hideCompletion(); return; }
+    const end = ta.selectionStart;
+    if (end !== ta.selectionEnd) { hideCompletion(); return; }
+    const text = ta.value;
+    // Only at the end of a word, and not inside identifiers or numbers.
+    if (/[\w'\u2019]/.test(text[end] || '')) { hideCompletion(); return; }
+    const m = /[A-Za-z]+(?:['\u2019][A-Za-z]*)*$/.exec(text.slice(Math.max(0, end - 60), end));
+    const typed = m?.[0] || '';
+    const start = end - typed.length;
+    if (typed.length < minPrefix || /[\w$\\]/.test(text[start - 1] || '')) { hideCompletion(); return; }
+    const t0 = performance.now();
+    const { count, words } = Spell.complete(typed, max);
+    acStats.lookups++;
+    acStats.last = { prefix: typed, count, ms: performance.now() - t0 };
+    if (!acPanel.hidden) renderAcStats();
+    const lower = typed.toLowerCase();
+    const list = count <= max ? words.filter(w => w.toLowerCase() !== lower).map(w => matchCase(typed, w)) : [];
+    if (!list.length) { hideCompletion(); return; }
+    Object.assign(completion, { id, kind: 'complete', start, end, after: 0, typed, current: typed, words: list, index: 0, cycling: false, expanded: false });
+    showCompletion(ta);
+}
+
+// ---- Fixing a misspelled word ----
+// Runs only when you finish a word (type a space, punctuation or Enter after it) and that word
+// isn't in the dictionary. Suggestions come from Spell.suggest(): one-letter-off variants first,
+// then a trie search for words further away. The list works like completion: Tab swaps the word,
+// Tab again tries the next fix, and the last option puts back what you typed.
+const FIX_SUGGESTIONS = 5;
+const lastFixCache = { key: '', fixes: null };
+function checkLastWord(id, ta) {
+    if (!window.Spell || !acCfg().enabled || !acCfg().fix || completion.id === id) return;
+    if (!Spell.ready) { Spell.load().catch(() => {}); return; }
+    const caret = ta.selectionStart;
+    if (caret !== ta.selectionEnd) return;
+    const text = ta.value;
+    // Step back over what was typed after the word: "lgiht" + ". " still finds "lgiht".
+    let end = caret;
+    while (end > 0 && caret - end < 4 && /[\s.,;:!?)\]}"”]/.test(text[end - 1])) end--;
+    const sepLen = caret - end;
+    const m = /[A-Za-z\u00C0-\u024F]+(?:['\u2019][A-Za-z\u00C0-\u024F]+)*$/.exec(text.slice(Math.max(0, end - 60), end));
+    if (!m) return;
+    const word = m[0], start = end - word.length;
+    // Finished another word: count it against the fix hint's lifetime ("word." then " " is one word).
+    if (pendingFix && (pendingFix.id !== id || start < pendingFix.start)) clearPendingFix();
+    else if (pendingFix && start > pendingFix.start && start !== pendingFix.counted) {
+        pendingFix.counted = start;
+        if (--pendingFix.wordsLeft <= 0) clearPendingFix();
+    }
+    if (word.length < 2 || /[\w$\\@\/.`-]/.test(text[start - 1] || '')) return;               // part of an identifier, path, URL, email
+    if (/[a-z][A-Z]/.test(word) || /^[A-Z]{2,}$/.test(word.replace(/['\u2019]s$/, ''))) return;   // camelCase, ACRONYM
+    if (/^(https?|ftp|file|mailto|ssh|git)$/i.test(word) && text[end] === ':') return;           // "https:" (the // comes next)
+    if (Spell.check(word) || userKnows(word)) return;
+    if (((text.slice(0, start).match(/```/g) || []).length % 2) === 1) return;                  // inside a code block
+    // "teh." then " " asks about the same word twice; reuse the first answer.
+    const key = `${id}:${start}:${word}`;
+    let fixes = lastFixCache.key === key ? lastFixCache.fixes : null;
+    if (!fixes) {
+        const t0 = performance.now();
+        fixes = Spell.suggest(word, FIX_SUGGESTIONS);
+        Object.assign(lastFixCache, { key, fixes });
+        acStats.fixChecks++;
+        acStats.lastFix = { word, found: fixes.length, ms: performance.now() - t0 };
+    }
+    if (!acPanel.hidden) renderAcStats();
+    if (!fixes.length) return;
+    Object.assign(completion, {
+        id, kind: 'fix', start, end, after: sepLen, typed: word, current: word,
+        words: [...fixes, word], index: 0, cycling: false, expanded: false,   // last option: keep what you typed
+    });
+    showCompletion(ta);
+    showPendingFix(id, ta, { start, end, word, fixes });
+}
+
+// ---- The fix hint above a misspelled word ----
+// The best fix floats above the word ("⇥ light") from when it's spotted until you've finished a few
+// more words (fixWords, default 5), so you can keep typing and still press Tab to fix it. A newer
+// misspelling takes over the hint. (The list under the word closes as soon
+// as you type; this stays.) Click it to fix, Esc to ignore the word.
+let pendingFix = null;   // { id, start, end, word, fixes, wordsLeft, counted }
+const fixHint = document.createElement('button');
+fixHint.type = 'button';
+fixHint.id = 'fix-hint';
+fixHint.hidden = true;
+fixHint.addEventListener('mousedown', (e) => e.preventDefault());   // keep focus in the editor
+fixHint.addEventListener('click', () => { if (pendingFix) applyPendingFix(); });
+document.body.append(fixHint);
+window.addEventListener('resize', () => clearPendingFix());
+
+function showPendingFix(id, ta, { start, end, word, fixes }) {
+    if (pendingFix?.id === id && pendingFix.start === start) return;   // "teh." then " ": already showing
+    pendingFix = { id, start, end, word, fixes, wordsLeft: acCfg().fixWords, counted: start };
+    const top = document.createElement('b');
+    top.textContent = fixes[0];
+    fixHint.replaceChildren('⇥ ', top);
+    fixHint.title = `“${word}” isn't in the dictionary. Tab (or click) to change it to “${fixes[0]}”; Esc to ignore.`;
+    fixHint.hidden = false;
+    // Sit just above the word (the list, when open, is below it). On the first line that overlaps
+    // the window's title bar, which is fine; only off the top of the screen does it go below.
+    const at = caretRect(ta, start);
+    const h = fixHint.offsetHeight;
+    const above = at.top - h - 1 >= 2;
+    fixHint.style.left = `${Math.max(4, Math.min(at.left - 4, innerWidth - fixHint.offsetWidth - 4))}px`;
+    fixHint.style.top = `${above ? at.top - h - 1 : at.bottom + 1}px`;
+}
+
+function clearPendingFix() {
+    pendingFix = null;
+    fixHint.hidden = true;
+}
+
+// Still there, unchanged? (Typing before it, or into it, cancels the hint.)
+function pendingFixValid(id) {
+    const ta = editors.get(id);
+    return !!(pendingFix && pendingFix.id === id && ta && ta.value.slice(pendingFix.start, pendingFix.end) === pendingFix.word
+        && ta.selectionStart >= pendingFix.end);
+}
+
+// Tab with the hint up: swap in the best fix, keeping the caret where you are, and leave the
+// usual marker so Tab again tries the next fix.
+function applyPendingFix() {
+    const { id, start, end, word, fixes } = pendingFix;
+    clearPendingFix();
+    const ta = editors.get(id);
+    if (!ta) return;
+    Object.assign(completion, {
+        id, kind: 'fix', start, end, after: ta.selectionStart - end, typed: word, current: word,
+        words: [...fixes, word], index: 0, cycling: false, expanded: false,
+    });
+    acceptCompletion();
+}
+
+// Keep what you typed, and follow its case: "Enc" -> "Encyclopedia", "ENC" -> "ENCYCLOPEDIA".
+// Names keep their capital: "pari" -> "Paris".
+function matchCase(typed, word) {
+    if (typed.length > 1 && typed === typed.toUpperCase()) return word.toUpperCase();
+    if (typed === typed.toLowerCase() && word !== word.toLowerCase()) return word;
+    return typed + word.slice(typed.length);
+}
+
+function showCompletion(ta) {
+    if (completion.cycling && !completion.expanded) { showCompletionMark(ta); return; }
+    if (completion.mark) completion.mark.hidden = true;
+    let pop = completion.el;
+    if (!pop) {
+        pop = completion.el = document.createElement('div');
+        pop.id = 'complete-pop';
+        pop.setAttribute('role', 'listbox');
+        pop.addEventListener('mousedown', (e) => e.preventDefault());   // keep focus in the editor
+        document.body.append(pop);
+        window.addEventListener('resize', hideCompletion);
+        window.addEventListener('blur', hideCompletion);
+    }
+    const list = document.createElement('div');   // scrolls when there are many options; the hint stays put
+    list.className = 'complete-list';
+    const fix = completion.kind === 'fix';
+    list.append(...completion.words.map((w, i) => {
+        const item = document.createElement('div');
+        item.className = 'complete-item';
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', String(i === completion.index));
+        if (fix && i === completion.words.length - 1) {
+            item.classList.add('complete-keep');   // the misspelled word itself: "keep what I typed"
+            item.textContent = `${w} (keep)`;
+        } else if (fix) item.textContent = w;
+        else {
+            const typedPart = document.createElement('span');
+            typedPart.className = 'complete-typed';
+            typedPart.textContent = w.slice(0, completion.typed.length);
+            item.append(typedPart, w.slice(completion.typed.length));
+        }
+        item.addEventListener('click', () => { completion.index = i; acceptCompletion(); });
+        return item;
+    }));
+    const hint = document.createElement('div');
+    hint.className = 'complete-hint';
+    hint.textContent = completion.cycling ? 'Tab for next option · Esc to keep'
+        : fix ? 'Tab to fix · ↑↓ to choose · Esc to ignore'
+        : completion.words.length > 1 ? 'Tab to accept · ↑↓ to choose' : 'Tab to accept';
+    const parts = [list, hint];
+    if (fix && !completion.cycling) {
+        const head = document.createElement('div');
+        head.className = 'complete-head';
+        head.textContent = completion.typed;   // shown struck through: "not a word"
+        head.title = 'Not in the dictionary';
+        parts.unshift(head);
+    }
+    pop.replaceChildren(...parts);
+    pop.hidden = false;
+    revealCompletionChoice();
+    const caret = caretRect(ta, completion.start);
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    const below = caret.bottom + 4 + ph < innerHeight;
+    pop.style.left = `${Math.max(4, Math.min(caret.left, innerWidth - pw - 4))}px`;
+    pop.style.top = `${below ? caret.bottom + 4 : Math.max(4, caret.top - ph - 4)}px`;
+}
+
+// Scroll the list so the highlighted option is visible.
+function revealCompletionChoice() {
+    completion.el?.querySelector('.complete-item[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+}
+
+// After Tab put a word in: underline it and hang a small tab under its end ("⇥ 2/7 ▾") so it's
+// clear Tab will try the next option. Clicking the tab opens the full list.
+function showCompletionMark(ta) {
+    if (completion.el) completion.el.hidden = true;
+    let mark = completion.mark;
+    if (!mark) {
+        mark = completion.mark = document.createElement('div');
+        mark.id = 'complete-mark';
+        const line = document.createElement('div');
+        line.className = 'complete-line';
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'complete-chip';
+        chip.addEventListener('mousedown', (e) => e.preventDefault());   // keep focus in the editor
+        chip.addEventListener('click', () => {
+            const t = editors.get(completion.id);
+            if (!t) return;
+            completion.expanded = true;
+            showCompletion(t);
+        });
+        mark.append(line, chip);
+        document.body.append(mark);
+    }
+    const chip = mark.querySelector('.complete-chip');
+    const n = completion.words.length;
+    chip.textContent = `⇥ ${completion.index + 1}/${n} ▾`;
+    chip.title = `Not the word you wanted? Press Tab for the next option (${completion.index + 1} of ${n}). Click to see them all.`;
+    // Underline the word; if it wraps onto the next line, just hang the tab at its end.
+    const s = caretRect(ta, completion.start), e = caretRect(ta, completion.end);
+    const oneLine = Math.abs(s.top - e.top) < 2;
+    const left = oneLine ? s.left : e.left;
+    mark.style.left = `${left}px`;
+    mark.style.top = `${e.bottom - 2}px`;
+    mark.style.width = `${Math.max(0, e.left - left)}px`;
+    mark.hidden = false;
+}
+
+function hideCompletion() {
+    completion.id = null;
+    if (completion.el) completion.el.hidden = true;
+    if (completion.mark) completion.mark.hidden = true;
+}
+
+// Handles keys while the list is showing. Returns true if the key was used.
+function completionKey(id, e) {
+    const tab = e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey;
+    if (completion.id !== id) {
+        // No list showing, but a fix hint is floating over a misspelled word behind you.
+        if (pendingFix && !pendingFixValid(id)) clearPendingFix();
+        if (pendingFix?.id === id && (tab || e.key === 'Escape')) {
+            if (tab) applyPendingFix();
+            else { ignoredWords.add(pendingFix.word.toLowerCase()); clearPendingFix(); }
+            e.preventDefault();
+            e.stopPropagation();
+            return true;
+        }
+        // Nothing showing, but Tab on a word filled in the last few seconds picks it back up.
+        if (!(tab && restoreFill(id, editors.get(id)))) return false;
+    }
+    const n = completion.words.length;
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+        // Already accepted one: Tab again (caret still at the end of it) moves to the next option.
+        if (completion.cycling) {
+            const ta = editors.get(id);
+            const caret = ta?.selectionStart;
+            // (after: a fix can be cycled from just past the space you typed after the word)
+            if (caret !== ta?.selectionEnd || caret <= completion.start || caret > completion.end + completion.after) { hideCompletion(); return false; }
+            completion.index = (completion.index + 1) % n;
+        }
+        acceptCompletion();
+    } else if (e.key === 'Escape') {
+        // Esc on a misspelling: leave it, and don't flag it again this session.
+        if (completion.kind === 'fix' && !completion.cycling) { ignoredWords.add(completion.typed.toLowerCase()); clearPendingFix(); }
+        // Esc means "keep this word": forget it so Tab goes back to inserting a tab.
+        if (completion.cycling) { const i = recentFills.findIndex(f => f.id === id && f.start === completion.start); if (i >= 0) recentFills.splice(i, 1); }
+        hideCompletion();
+    }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n > 1) {
+        completion.index = (completion.index + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+        if (completion.cycling) acceptCompletion();   // after accepting, arrows swap the word straight away
+        else if (completion.el) {
+            completion.el.querySelectorAll('.complete-item').forEach((el, i) => el.setAttribute('aria-selected', String(i === completion.index)));
+            revealCompletionChoice();
+        }
+    } else {
+        if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) && e.key.length > 1 && e.key !== 'Backspace') hideCompletion();
+        return false;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+}
+
+// Swap the typed letters for the chosen word, keeping Ctrl+Z working.
+// If there are other options, keep the list up so Tab can move on to the next one.
+function acceptCompletion() {
+    const { id, kind, start, end, after, current, typed, words, index, cycling, expanded } = completion;
+    const word = words[index];
+    if (kind === 'fix' && pendingFix?.start === start) clearPendingFix();   // fixed from the list
+    const ta = editors.get(id);
+    hideCompletion();
+    if (!ta || !word || ta.value.slice(start, end) !== current) return;
+    // Where the caret sits past the word (a fix is made after you've typed the space after it).
+    const past = ta.selectionStart === ta.selectionEnd ? Math.max(0, ta.selectionStart - end) : 0;
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(start, end);
+    const ok = document.execCommand && document.execCommand('insertText', false, word);
+    if (!ok) {
+        ta.setRangeText(word, start, end, 'end');
+        ta.dispatchEvent(new Event('input'));
+    }
+    hideCompletion();   // the insert fires an input event; don't let it offer completions of the new word
+    const newEnd = start + word.length;
+    if (past) ta.setSelectionRange(newEnd + past, newEnd + past);
+    if (words.length < 2) return;   // nothing else to cycle to
+    Object.assign(completion, { id, kind, start, end: newEnd, after: after || 0, typed, current: word, words, index, cycling: true, expanded: cycling && expanded });
+    rememberFill(ta);
+    showCompletion(ta);
+}
+
+// ---- Autocomplete panel (header button, top right) ----
+// Change the completion settings on the fly, and see what the dictionary loaded.
+const acPanel = $('ac-panel');
+const acBtn = $('ac-btn');
+const acInputs = {
+    max: { el: $('ac-max'), out: $('ac-max-out'), fmt: (v) => `${v} word${v === 1 ? '' : 's'}` },
+    minPrefix: { el: $('ac-min'), out: $('ac-min-out'), fmt: (v) => `${v} letter${v === 1 ? '' : 's'}` },
+    rememberSec: { el: $('ac-remember'), out: $('ac-remember-out'), fmt: (v) => (v ? `${v} s` : 'off') },
+    fixWords: { el: $('ac-fix-words'), out: $('ac-fix-words-out'), fmt: (v) => `${v} word${v === 1 ? '' : 's'}` },
+    // Run-on detection works on its own, even with word suggestions off (needs: which switch enables it).
+    runOnWords: { el: $('ac-runon-words'), out: $('ac-runon-words-out'), fmt: (v) => `${v} words`, needs: 'runOn' },
+    runOnPause: { el: $('ac-runon-pause'), out: $('ac-runon-pause-out'), fmt: (v) => (v ? `+${v} each` : 'no extra'), needs: 'runOn' },
+};
+
+function renderAcSettings() {
+    const cfg = acCfg();
+    $('ac-enabled').checked = cfg.enabled;
+    $('ac-fix').checked = cfg.fix;
+    $('ac-fix').disabled = !cfg.enabled;
+    $('ac-runon').checked = cfg.runOn;
+    for (const [key, { el, out, fmt, needs = 'enabled' }] of Object.entries(acInputs)) {
+        el.value = cfg[key];
+        out.textContent = fmt(cfg[key]);
+        el.disabled = !cfg[needs];
+    }
+    acPanel.classList.toggle('off', !cfg.enabled);
+    acPanel.classList.toggle('runon-off', !cfg.runOn);
+}
+
+function renderAcStats() {
+    const s = window.Spell ? Spell.stats() : { state: 'missing' };
+    const n = (v) => Number(v || 0).toLocaleString();
+    const ms = (v) => (v < 1 ? `${(v * 1000).toFixed(1)} µs` : `${v.toFixed(v < 10 ? 1 : 0)} ms`);
+    const status = {
+        missing: 'Spell checker script not loaded',
+        idle: 'Not loaded yet (loads the first time you type)',
+        loading: 'Loading…',
+        ready: `Loaded in ${ms(s.loadMs || 0)}`,
+        error: `Failed to load: ${s.error}`,
+    }[s.state];
+    pruneFills();
+    const rows = [['Status', status], ['Source', 'en_US Hunspell (SCOWL)']];
+    if (s.state === 'ready') {
+        rows.push(
+            ['Download size', formatBytes(s.bytes)],
+            ['Base words in the .dic', n(s.stems)],
+            ['Prefix/suffix rules', n(s.affixRules)],
+            ['Word forms loaded', n(s.forms)],
+            ['Offered as completions', n(s.completable)],
+            ['Never suggested', n(s.hidden)],
+            ['Completion index built in', s.indexMs ? ms(s.indexMs) : '—'],
+            ['Fix-search trie', s.trieNodes ? `${n(s.trieNodes)} nodes · ${formatBytes(s.trieBytes)} · built in ${ms(s.trieMs)}` : 'not built yet (first misspelling)'],
+        );
+    }
+    const last = acStats.last;
+    rows.push(
+        ['Lookups this session', n(acStats.lookups)],
+        ['Last lookup', last
+            ? `“${last.prefix}” → ${n(last.count)} word${last.count === 1 ? '' : 's'} ${last.count && last.count <= acCfg().max ? '(list shown)' : '(over limit)'} in ${ms(last.ms)}`
+            : '—'],
+        ['Words Tab can re-cycle now', n(recentFills.length)],
+        ['Misspellings checked', n(acStats.fixChecks)],
+        ['Last misspelling', acStats.lastFix
+            ? `“${acStats.lastFix.word}” → ${n(acStats.lastFix.found)} fix${acStats.lastFix.found === 1 ? '' : 'es'} in ${ms(acStats.lastFix.ms)}`
+            : '—'],
+    );
+    if (acCfg().runOn) rows.push(['Run-on sentences flagged', `${n(acStats.runOns)} (checked in ${ms(acStats.runOnMs)})`]);
+    if (s.lastFuzzy) rows.push(['Last trie search', `“${s.lastFuzzy.word}”: ${n(s.lastFuzzy.visited)} nodes visited, ${ms(s.lastFuzzy.ms)}`]);
+    $('ac-stats').replaceChildren(...rows.flatMap(([k, v]) => {
+        const dt = document.createElement('dt'); dt.textContent = k;
+        const dd = document.createElement('dd'); dd.textContent = v;
+        return [dt, dd];
+    }));
+    $('ac-load').hidden = !window.Spell || s.state === 'ready' || s.state === 'loading';
+}
+
+function formatBytes(b) {
+    return b >= 1048576 ? `${(b / 1048576).toFixed(2)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} B`;
+}
+
+function openAcPanel() {
+    renderAcSettings();
+    renderAcStats();
+    acPanel.style.top = `${Math.round(document.querySelector('header').getBoundingClientRect().bottom + 6)}px`;
+    acPanel.hidden = false;
+    acBtn.setAttribute('aria-expanded', 'true');
+    acBtn.setAttribute('aria-pressed', 'true');
+    if (window.Spell && Spell.stats().state === 'loading') Spell.load().then(renderAcStats, renderAcStats);
+    $('ac-enabled').focus();
+}
+
+function closeAcPanel({ refocus = false } = {}) {
+    if (acPanel.hidden) return;
+    acPanel.hidden = true;
+    acBtn.setAttribute('aria-expanded', 'false');
+    acBtn.setAttribute('aria-pressed', 'false');
+    if (refocus) acBtn.focus();
+}
+
+acBtn.addEventListener('click', () => (acPanel.hidden ? openAcPanel() : closeAcPanel()));
+$('ac-close').addEventListener('click', () => closeAcPanel({ refocus: true }));
+$('ac-fix').addEventListener('change', (e) => {
+    acCfg().fix = e.target.checked;
+    if (completion.kind === 'fix') hideCompletion();
+    clearPendingFix();
+    saveSoon();
+});
+$('ac-enabled').addEventListener('change', (e) => {
+    acCfg().enabled = e.target.checked;
+    if (!e.target.checked) { hideCompletion(); clearPendingFix(); recentFills.length = 0; }
+    renderAcSettings();
+    renderAcStats();
+    saveSoon();
+});
+for (const [key, { el, out, fmt }] of Object.entries(acInputs)) {
+    el.addEventListener('input', () => {
+        acCfg()[key] = Number(el.value);
+        out.textContent = fmt(Number(el.value));
+        hideCompletion();
+        if (key.startsWith('runOn')) runOnAll();   // see the underlines change as you drag
+        renderAcStats();
+        saveSoon();
+    });
+}
+$('ac-runon').addEventListener('change', (e) => {
+    acCfg().runOn = e.target.checked;
+    runOnAll();
+    renderAcSettings();
+    renderAcStats();
+    saveSoon();
+});
+$('ac-reset').addEventListener('click', () => {
+    state.autocomplete = { ...AC_DEFAULTS };
+    hideCompletion();
+    renderAcSettings();
+    renderAcStats();
+    saveSoon();
+});
+$('ac-load').addEventListener('click', () => {
+    if (!window.Spell) return;
+    const p = Spell.load();
+    renderAcStats();
+    p.then(renderAcStats, renderAcStats);
+});
+acPanel.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAcPanel({ refocus: true }); }
+});
+// Click anywhere else closes it (so you can click into a file and try the new settings right away).
+document.addEventListener('pointerdown', (e) => {
+    if (!acPanel.hidden && !acPanel.contains(e.target) && !acBtn.contains(e.target)) closeAcPanel();
+});
+
+// Screen position of a character in a textarea, by laying out a hidden copy of its text.
+function caretRect(ta, pos) {
+    const cs = getComputedStyle(ta);
+    const mirror = document.createElement('div');
+    for (const p of ['font', 'letterSpacing', 'lineHeight', 'tabSize', 'padding', 'border', 'boxSizing', 'textTransform', 'wordSpacing', 'textIndent']) mirror.style[p] = cs[p];
+    Object.assign(mirror.style, {
+        position: 'fixed', visibility: 'hidden', top: '0', left: '0', overflow: 'hidden',
+        width: `${ta.offsetWidth}px`, whiteSpace: cs.whiteSpace === 'pre' ? 'pre' : 'pre-wrap',
+        overflowWrap: cs.overflowWrap, wordBreak: cs.wordBreak,
+    });
+    mirror.textContent = ta.value.slice(0, pos);
+    const mark = document.createElement('span');
+    mark.textContent = '\u200b';
+    mirror.append(mark);
+    document.body.append(mirror);
+    const r = ta.getBoundingClientRect();
+    const top = r.top + mark.offsetTop - ta.scrollTop;
+    const left = r.left + mark.offsetLeft - ta.scrollLeft;
+    const height = mark.offsetHeight || parseFloat(cs.lineHeight) || 16;
+    mirror.remove();
+    return { left, top, bottom: top + height };
+}
+
+// ---- Run-on sentence detection ----
+// A purple underline on sentences that go on too long. Commas and other pauses buy a sentence some
+// extra room, but only for a while:
+//   - a sentence may have runOnWords words, plus runOnPause more for each pause in it (commas,
+//     dashes, parentheses; semicolons and colons count double), up to twice runOnWords; and
+//   - however many pauses it has, no stretch between two of them may run longer than runOnWords.
+// So "a, b, c" lists and asides are fine, but a comma early on doesn't excuse 30 words without a breath.
+// Drawn on a see-through copy of the text laid over the textarea, so the textarea itself is untouched.
+const runOnViews = new Map();   // file id -> { ta, layer, marks, timer }
+
+function findRunOns(text, { limit, perPause }) {
+    const marks = [];
+    // Code blocks don't have sentences.
+    const code = [];
+    for (const m of text.matchAll(/```[\s\S]*?(?:```|$)/g)) code.push([m.index, m.index + m[0].length]);
+    const inCode = (i) => code.some(([a, b]) => i >= a && i < b);
+    // Sentences end at . ! ? (plus any closing quote/bracket) or at a line break.
+    for (const s of text.matchAll(/[^.!?\n]+(?:[.!?]+["'\u201d\u2019)\]]*)?/g)) {
+        const base = s.index;
+        if (inCode(base)) continue;
+        let words = 0, pauses = 0, run = 0, runStart = -1, first = -1, last = -1;
+        const stretches = [];
+        const endRun = () => { if (run > limit) stretches.push({ start: runStart, end: last, words: run }); run = 0; };
+        // Words, and the things that give a sentence a breather: , ; : ( ) and dashes (not hyphens in words).
+        for (const t of s[0].matchAll(/[A-Za-z0-9\u00C0-\u024F]+(?:['\u2019-][A-Za-z0-9\u00C0-\u024F]+)*|[,;:()\u2013\u2014]|\s--?\s/g)) {
+            const at = base + t.index, tok = t[0];
+            if (/[A-Za-z0-9\u00C0-\u024F]/.test(tok)) {
+                words++;
+                if (run++ === 0) runStart = at;
+                if (first < 0) first = at;
+                last = at + tok.length;
+            } else {
+                if (tok !== ')') pauses += (tok === ';' || tok === ':') ? 2 : 1;   // ( and ) are one aside
+                endRun();
+            }
+        }
+        endRun();
+        if (!words) continue;
+        const budget = Math.min(limit + pauses * perPause, limit * 2);
+        if (words > budget) {
+            marks.push({ start: first, end: last, why: `Run-on? ${words} words in this sentence. With ${pauses} pause${pauses === 1 ? '' : 's'} (commas etc.) the limit is ${budget}.` });
+        } else {
+            for (const r of stretches) marks.push({ start: r.start, end: r.end, why: `Run-on? ${r.words} words in a row without a comma or other pause (limit ${limit}).` });
+        }
+    }
+    return marks;
+}
+
+function attachRunOn(id, ta, body) {
+    const layer = document.createElement('div');
+    layer.className = 'runon-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.hidden = true;
+    body.append(layer);
+    const view = { ta, layer, marks: [], timer: 0 };
+    runOnViews.set(id, view);
+    ta.addEventListener('input', () => runOnSoon(id));
+    ta.addEventListener('scroll', () => { layer.scrollTop = ta.scrollTop; layer.scrollLeft = ta.scrollLeft; }, { passive: true });
+    // Re-wrap when the size, font or zoom changes.
+    new ResizeObserver(() => { if (runOnViews.get(id) === view) runOnSoon(id); }).observe(ta);
+    new MutationObserver(() => runOnSoon(id)).observe(ta, { attributes: true, attributeFilter: ['style'] });
+    // Say why, when hovering an underline.
+    let frame = 0;
+    ta.addEventListener('mousemove', (e) => {
+        if (frame || !view.marks.length) return;
+        frame = requestAnimationFrame(() => {
+            frame = 0;
+            let why = '';
+            for (const el of layer.querySelectorAll('.runon-mark')) {
+                if ([...el.getClientRects()].some(r => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) {
+                    why = view.marks[Number(el.dataset.i)]?.why || '';
+                    break;
+                }
+            }
+            if (ta.title !== why) ta.title = why;
+        });
+    });
+    requestAnimationFrame(() => runOnNow(id));
+}
+
+function runOnSoon(id) {
+    const v = runOnViews.get(id);
+    if (!v) return;
+    clearTimeout(v.timer);
+    v.timer = setTimeout(() => runOnNow(id), 250);
+}
+
+function runOnNow(id) {
+    const v = runOnViews.get(id);
+    if (!v || !v.ta.isConnected) return;
+    const { ta, layer } = v;
+    const cfg = acCfg();
+    if (!cfg.enabled || !cfg.runOn) {
+        if (!layer.hidden) { layer.hidden = true; layer.textContent = ''; v.marks = []; ta.title = ''; }
+        return;
+    }
+    const text = ta.value;
+    const t0 = performance.now();
+    v.marks = findRunOns(text, { limit: cfg.runOnWords, perPause: cfg.runOnPause });
+    acStats.runOnMs = performance.now() - t0;
+    acStats.runOns = [...runOnViews.values()].reduce((n, x) => n + x.marks.length, 0);
+    let html = '', pos = 0;
+    v.marks.forEach((m, i) => {
+        html += escapeHtml(text.slice(pos, m.start)) + `<mark class="runon-mark" data-i="${i}">${escapeHtml(text.slice(m.start, m.end))}</mark>`;
+        pos = m.end;
+    });
+    layer.innerHTML = html + escapeHtml(text.slice(pos)) + ' \n';
+    // Same box, font and wrapping as the textarea, laid exactly over it.
+    const cs = getComputedStyle(ta);
+    Object.assign(layer.style, {
+        left: `${ta.offsetLeft}px`, top: `${ta.offsetTop}px`, width: `${ta.clientWidth}px`, height: `${ta.clientHeight}px`,
+        font: cs.font, lineHeight: cs.lineHeight, letterSpacing: cs.letterSpacing, tabSize: cs.tabSize, padding: cs.padding,
+    });
+    layer.hidden = false;
+    layer.scrollTop = ta.scrollTop;
+    layer.scrollLeft = ta.scrollLeft;
+    if (!acPanel.hidden) renderAcStats();
+}
+
+function runOnAll() { for (const id of runOnViews.keys()) runOnNow(id); }
+if (document.fonts) document.fonts.addEventListener('loadingdone', () => runOnAll());
 
 // ---- JSON checking ----
 // A small hand-written JSON parser that reports *where* things are wrong (and keeps going
@@ -2021,7 +2819,7 @@ function renderTree() {
             // Wrench on: each file's metadata JSON sits right under it.
             const m = state.docs[d.metaId];
             if (state.showMeta && m) {
-                rows.push(makeRow('file', d.metaId, m.name, depth, { open: open.has(d.metaId), active: d.metaId === state.focused, meta: true }));
+                rows.push(makeRow('file', d.metaId, m.name, depth + 1, { open: open.has(d.metaId), active: d.metaId === state.focused, meta: true }));
             }
         }
     };
@@ -2564,10 +3362,12 @@ const HINTS = {
     meta:       'This file\u2019s settings (font, zoom) · changes apply as you type',
     empty:      'Pick a file in the explorer or drag one here · `Alt+N` new file · `Ctrl+O` open',
     none:       '`Alt+N` new file · `Ctrl+O` open · `Ctrl+B` show/hide files',
+    snapshot:   'Drag to choose an area · drag the corners to resize · `Enter` save PNG · `Ctrl+C` copy · `Esc` cancel',
     diagram:    'Drag shapes in from the sidebar · `V` `A` `L` `T` `P` `E` tools · `Del` delete · `Ctrl+Z` undo',
 };
 
 function hintContext() {
+    if (document.activeElement?.closest?.('.snap-overlay')) return 'snapshot';
     if (diagramPane) return 'diagram';
     if (inExplorer()) return 'explorer';
     const id = state.focused;
@@ -2828,6 +3628,13 @@ storageWarn.addEventListener('click', () => {
 });
 $('storage-note-ok').addEventListener('click', () => storageNote.close());
 storageNote.addEventListener('click', (e) => { if (e.target === storageNote) storageNote.close(); });
+
+// ---- Desktop-only notice ----
+// Shown on every launch when the window is taller than wide (phones in portrait).
+const desktopNote = $('desktop-note');
+$('desktop-note-ok').addEventListener('click', () => desktopNote.close());
+desktopNote.addEventListener('click', (e) => { if (e.target === desktopNote) desktopNote.close(); });
+if (innerHeight > innerWidth) desktopNote.showModal();
 
 function updateStorage(json = JSON.stringify(state)) {
     const total = KEY.length + json.length;

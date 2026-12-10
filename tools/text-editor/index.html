@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Scrawlify — Markdown Editor with ASCII Diagrams</title>
+    <title>Scrawlify</title>
     <meta name="description" content="Scrawlify is an IDE-style text and Markdown editor for formatted messages, discussion posts, and GitHub READMEs, with drag-and-drop ASCII diagrams.">
     <link rel="canonical" href="https://ganguli.dev/tools/text-editor/">
     <meta property="og:type" content="website">
@@ -41,6 +41,7 @@
     <button class="btn" id="diagram-btn" type="button" title="Draw an ASCII diagram on top of the file">Add ASCII Diagram</button>
     <button class="btn" id="download" type="button" title="Download the focused file (Ctrl+S)">Download</button>
     <button class="btn" id="clear" type="button" title="Clear the focused file">Clear</button>
+    <button class="btn" id="ac-btn" type="button" aria-expanded="false" aria-controls="ac-panel" title="Word completion settings and dictionary stats">Autocomplete</button>
     <a class="btn" href="../../">Back</a>
     <input id="file" type="file" accept=".txt,.md,.markdown,.json,.yaml,.yml,.html,.css,.js,.csv,.log,text/*" multiple hidden>
 </header>
@@ -96,6 +97,45 @@
 
 <div id="ctx" role="menu" hidden></div>
 
+<section id="ac-panel" aria-labelledby="ac-title" hidden>
+    <div class="ac-head">
+        <h2 id="ac-title">Word completion</h2>
+        <button class="icon-btn" type="button" id="ac-close" aria-label="Close" title="Close (Esc)">&times;</button>
+    </div>
+    <label class="ac-toggle"><input type="checkbox" id="ac-enabled"> Suggest words while typing</label>
+    <label class="ac-toggle"><input type="checkbox" id="ac-fix"> Offer fixes when a finished word isn't in the dictionary</label>
+    <div class="ac-setting">
+        <label for="ac-max">Show the list when this many words are left</label>
+        <div class="ac-range"><input type="range" id="ac-max" min="1" max="200"><output for="ac-max" id="ac-max-out"></output></div>
+    </div>
+    <div class="ac-setting">
+        <label for="ac-min">Start after this many letters</label>
+        <div class="ac-range"><input type="range" id="ac-min" min="1" max="10"><output for="ac-min" id="ac-min-out"></output></div>
+    </div>
+    <div class="ac-setting">
+        <label for="ac-remember">Tab can re-cycle a filled-in word for</label>
+        <div class="ac-range"><input type="range" id="ac-remember" min="0" max="30"><output for="ac-remember" id="ac-remember-out"></output></div>
+    </div>
+    <div class="ac-setting">
+        <label for="ac-fix-words">Keep a fix hint up while you type this many more words</label>
+        <div class="ac-range"><input type="range" id="ac-fix-words" min="1" max="20"><output for="ac-fix-words" id="ac-fix-words-out"></output></div>
+    </div>
+    <h3>Run-on sentences</h3>
+    <label class="ac-toggle"><input type="checkbox" id="ac-runon"> Underline run-on sentences <span class="runon-swatch" aria-hidden="true"></span></label>
+    <div class="ac-setting runon">
+        <label for="ac-runon-words">Words a sentence can have (and the most in a row without a pause)</label>
+        <div class="ac-range"><input type="range" id="ac-runon-words" min="10" max="60"><output for="ac-runon-words" id="ac-runon-words-out"></output></div>
+    </div>
+    <div class="ac-setting runon">
+        <label for="ac-runon-pause">Extra words for each comma, dash or bracket (; and : count double)</label>
+        <div class="ac-range"><input type="range" id="ac-runon-pause" min="0" max="15"><output for="ac-runon-pause" id="ac-runon-pause-out"></output></div>
+    </div>
+    <button class="btn" type="button" id="ac-reset">Reset to defaults</button>
+    <h3>Dictionary</h3>
+    <dl id="ac-stats"></dl>
+    <button class="btn" type="button" id="ac-load" hidden>Load dictionary now</button>
+</section>
+
 <dialog id="cached-panel" aria-labelledby="cached-title">
     <div class="head">
         <h2 id="cached-title">Trash</h2>
@@ -111,6 +151,11 @@
     <p><strong>Always back up critical files.</strong> I’ll add cloud saving later maybe.</p>
     <div class="row"><button class="btn" type="button" id="storage-note-ok" autofocus>Got it</button></div>
 </div></dialog>
+<dialog id="desktop-note" aria-labelledby="desktop-note-title"><div class="inner">
+    <h2 id="desktop-note-title">Made for desktop</h2>
+    <p>Scrawlify is built for desktop and laptop use with a keyboard and mouse. It won't work properly on a phone.</p>
+    <div class="row"><button class="btn" type="button" id="desktop-note-ok" autofocus>Continue anyway</button></div>
+</div></dialog>
 <dialog id="confirm-clear" aria-labelledby="confirm-clear-msg"><div class="inner">
     <p id="confirm-clear-msg"></p>
     <div class="row">
@@ -122,6 +167,8 @@
 <footer id="hints" aria-live="polite"></footer>
 
 <script src="diagram.js?v=1"></script>
+<script src="snapshot.js?v=1"></script>
+<script src="spell.js?v=1"></script>
 <script src="app.js?v=1"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BLOG = ROOT / 'blog'
 SITE = 'https://ganguli.dev'
-urls = ['/', '/blog/', '/kanban/']
+urls = ['/', '/blog/', '/kanban/', '/tools/text-editor/']
 nav = (BLOG / 'index.html').read_text(encoding='utf-8').split('id="sr-nav"', 1)[1].split('</nav>', 1)[0]
 for slug, label in re.findall(r'<a href="([a-z0-9-]+)/">(.*?)</a>', nav):
     title = unescape(label.replace('<br>', ' '))

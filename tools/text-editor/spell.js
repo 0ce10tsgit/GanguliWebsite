@@ -4,6 +4,7 @@
 // expands its prefix/suffix rules into a word set once, then:
 //   Spell.check(word)        -> true if the word is spelled correctly
 //   Spell.suggest(word, n)   -> up to n best corrections, best first
+//   Spell.complete(prefix, max) -> how many words start with prefix, and the words when there are <= max
 // Exposed as window.Spell. Everything runs locally; nothing is sent anywhere.
 (function () {
     'use strict';
@@ -13,6 +14,8 @@
     let rep = [];                  // common-misspelling table from the .aff ("alot" -> "a lot")
     let tryChars = 'esianrtolcdugmphbyfvkwz';
     let readyPromise = null;
+    // Numbers for the settings panel.
+    const stats = { state: 'idle', error: '', bytes: 0, stems: 0, affixRules: 0, loadMs: 0, indexMs: 0, trieNodes: 0, trieMs: 0, trieBytes: 0, lastFuzzy: null };
 
     // ---- .aff: affix rules ----
     function parseAff(text) {
@@ -44,6 +47,7 @@
                 });
             }
         }
+        for (const map of [groups.PFX, groups.SFX]) for (const g of map.values()) stats.affixRules += g.rules.length;
         return { pfx: groups.PFX, sfx: groups.SFX, noSuggestFlag, onlyInCompound };
     }
 
@@ -90,11 +94,23 @@
     }
 
     function load(base = 'vendor/en_US') {
-        readyPromise ||= Promise.all([
+        if (readyPromise) return readyPromise;
+        const t0 = performance.now();
+        stats.state = 'loading';
+        readyPromise = Promise.all([
             fetch(`${base}.aff`).then(r => { if (!r.ok) throw new Error(`${base}.aff: ${r.status}`); return r.text(); }),
             fetch(`${base}.dic`).then(r => { if (!r.ok) throw new Error(`${base}.dic: ${r.status}`); return r.text(); }),
         ]).then(([affText, dicText]) => {
+            stats.bytes = new Blob([affText, dicText]).size;
+            stats.stems = parseInt(dicText, 10) || 0;   // first line of a .dic is its word count
             expandDic(dicText, parseAff(affText));
+            stats.loadMs = performance.now() - t0;
+            stats.state = 'ready';
+        }).catch((err) => {
+            stats.state = 'error';
+            stats.error = err.message;
+            readyPromise = null;   // allow another try
+            throw err;
         });
         return readyPromise;
     }
@@ -171,16 +187,22 @@
                 at = lower.indexOf(from, at + 1);
             }
         }
-        const one = edits1(lower);
-        for (const [cand, cost] of one) consider(cand, cost);
-        // Not enough close matches: look two edits away (still fast enough for one word).
+        // One edit away: trying every variant (~250 for a 5-letter word) is the fastest way.
+        for (const [cand, cost] of edits1(lower)) consider(cand, cost);
+        // Not enough close matches: look further, by walking the dictionary trie (two edits away by
+        // brute force is ~70,000 variants; the trie only follows branches that can still match).
         if (scores.size < n) {
-            for (const [mid, c1] of one) {
-                for (const [cand, c2] of edits1(mid)) if (words.has(cand)) consider(cand, c1 + c2 + 0.5);
+            for (const [cand, cost] of fuzzySearch(lower, MAX_FUZZY_COST)) {
+                if (cand === lower) continue;
+                // Same scoring as above; more than one edit's worth costs extra, as before.
+                const penalty = (cand[0] !== lower[0] ? 0.4 : 0) + Math.abs(cand.length - lower.length) * 0.05;
+                const s = cost + (cost > MAX_ONE_EDIT ? 0.5 : 0) + penalty;
+                if (!scores.has(cand) || scores.get(cand) > s) scores.set(cand, s);
             }
         }
 
-        const ranked = [...scores.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([w]) => w);
+        // Words found in the trie are lowercase keys; show them as the dictionary writes them ("Paris").
+        const ranked = [...scores.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([w]) => display?.get(w) ?? w);
         // Match the original's case.
         const fixCase = (s) => (isUpper(original) && original.length > 1 ? s.toUpperCase() : isCap(original) ? capitalize(s) : s);
         const seen = new Set();
@@ -193,11 +215,143 @@
         return result;
     }
 
+    // ---- completion ----
+    // All words, lowercased and sorted. Every word starting with a prefix sits in one block of this
+    // array, so two binary searches give how many there are without walking a trie.
+    let sorted = null;     // lowercase forms, sorted
+    let display = null;    // lowercase -> how to write it ("paris" -> "Paris")
+    function buildSorted() {
+        const t0 = performance.now();
+        display = new Map();
+        for (const w of words) {
+            if (noSuggest.has(w)) continue;
+            const lower = w.replace(/’/g, "'").toLowerCase();
+            // Prefer the plain lowercase form when the dictionary has both ("bill" and "Bill").
+            if (!display.has(lower) || w === lower) display.set(lower, w);
+        }
+        sorted = [...display.keys()].sort();
+        stats.indexMs = performance.now() - t0;
+    }
+    function lowerBound(s) {
+        let lo = 0, hi = sorted.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid] < s) lo = mid + 1; else hi = mid; }
+        return lo;
+    }
+
+    // ---- trie, for fuzzy search ----
+    // Built from the sorted list, so each new word only adds the nodes after what it shares with the
+    // word before it. Stored in flat typed arrays (first child / next sibling) to keep memory small.
+    let trie = null;   // { ch, first, next, word, nodes }
+    function buildTrie() {
+        if (!sorted) buildSorted();
+        const t0 = performance.now();
+        const lcp = (a, b) => { let k = 0; while (k < a.length && k < b.length && a[k] === b[k]) k++; return k; };
+        let nodes = 1;
+        for (let i = 0; i < sorted.length; i++) nodes += sorted[i].length - (i ? lcp(sorted[i - 1], sorted[i]) : 0);
+        const ch = new Uint16Array(nodes);
+        const first = new Int32Array(nodes).fill(-1);
+        const next = new Int32Array(nodes).fill(-1);
+        const word = new Int32Array(nodes).fill(-1);   // index into sorted if a word ends here
+        const path = [0];                               // node at each depth along the previous word
+        let count = 1, prev = '';
+        for (let w = 0; w < sorted.length; w++) {
+            const s = sorted[w];
+            const k = lcp(prev, s);
+            for (let d = k; d < s.length; d++) {
+                const node = count++;
+                ch[node] = s.charCodeAt(d);
+                const parent = path[d];
+                // Sorted input: the previous word's node at this depth (if it shares the parent) is the last child.
+                if (d === k && prev.length > d) next[path[d + 1]] = node;
+                else first[parent] = node;
+                path[d + 1] = node;
+            }
+            path.length = s.length + 1;
+            word[path[s.length]] = w;
+            prev = s;
+        }
+        trie = { ch, first, next, word, nodes };
+        stats.trieNodes = nodes;
+        stats.trieMs = performance.now() - t0;
+        stats.trieBytes = nodes * (2 + 4 + 4 + 4);
+    }
+
+    // Weighted edit distance from what was typed to every dictionary word, walking the trie and
+    // dropping any branch that's already over maxCost. Costs match edits1(): doubled letters,
+    // swapped neighbours, and keys next to each other on the keyboard are cheap.
+    const MAX_ONE_EDIT = 1.2;      // the most a single edit costs
+    const MAX_FUZZY_COST = 2.4;    // two full edits (or three cheap ones)
+    function fuzzySearch(typed, maxCost) {
+        if (!words.size) return [];
+        if (!trie) buildTrie();
+        const t0 = performance.now();
+        const { ch, first, next, word } = trie;
+        const a = typed, n = a.length;
+        // Deleting a typed letter is cheap when it's a doubled letter ("tthe").
+        const delCost = new Float64Array(n + 1);
+        for (let i = 1; i <= n; i++) delCost[i] = (a[i - 1] === a[i - 2] || a[i - 1] === a[i]) ? 0.7 : 1.1;
+        const cols = [new Float64Array(n + 1)];       // cols[d][i]: cost of typed[0..i] vs the path to depth d
+        for (let i = 1; i <= n; i++) cols[0][i] = cols[0][i - 1] + delCost[i];
+        const chars = [];                             // the path's letters
+        const found = [];
+        let visited = 0;
+
+        const walk = (node, d) => {
+            visited++;
+            const c = String.fromCharCode(ch[node]);
+            chars[d - 1] = c;
+            const prev = cols[d - 1], prev2 = cols[d - 2];
+            const col = cols[d] ||= new Float64Array(n + 1);
+            // Missing letter at the very start (typed "ight" for "light").
+            col[0] = prev[0] + (c === a[0] ? 0.8 : 1.1);
+            let min = col[0];
+            for (let i = 1; i <= n; i++) {
+                const t = a[i - 1];
+                let v = prev[i - 1] + (t === c ? 0 : neighbours[t]?.has(c) ? 0.9 : 1.2);   // same / replaced
+                const del = col[i - 1] + delCost[i];                                        // extra typed letter
+                if (del < v) v = del;
+                const ins = prev[i] + ((c === a[i - 1] || c === a[i]) ? 0.8 : 1.1);         // missing letter
+                if (ins < v) v = ins;
+                if (i > 1 && d > 1 && t === chars[d - 2] && a[i - 2] === c) {                // swapped pair
+                    const tr = prev2[i - 2] + 0.8;
+                    if (tr < v) v = tr;
+                }
+                col[i] = v;
+                if (v < min) min = v;
+            }
+            if (word[node] >= 0 && col[n] <= maxCost) found.push([sorted[word[node]], col[n]]);
+            if (min > maxCost) return;   // nothing below here can get back under the limit
+            for (let k = first[node]; k >= 0; k = next[k]) walk(k, d + 1);
+        };
+        for (let k = first[0]; k >= 0; k = next[k]) walk(k, 1);
+        stats.lastFuzzy = { word: typed, visited, found: found.length, ms: performance.now() - t0 };
+        return found;
+    }
+
+    // { count, words }: count is how many dictionary words start with prefix (the prefix itself
+    // included if it is a word). words lists them, shortest first, only when count <= max.
+    function complete(prefix, max = 3) {
+        if (!words.size) return { count: 0, words: [] };
+        if (!sorted) buildSorted();
+        const p = prefix.replace(/’/g, "'").toLowerCase();
+        const from = lowerBound(p), to = lowerBound(p + '\uffff');
+        const count = to - from;
+        if (!count || count > max) return { count, words: [] };
+        const list = sorted.slice(from, to).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+        return { count, words: list.map(w => display.get(w)) };
+    }
+
     window.Spell = {
         load,
         check,
         suggest,
+        complete,
         get ready() { return words.size > 0; },
         get size() { return words.size; },
+        // Everything the settings panel shows about the dictionary.
+        stats() {
+            if (words.size && !sorted) buildSorted();
+            return { ...stats, forms: words.size, hidden: noSuggest.size, completable: sorted ? sorted.length : 0 };
+        },
     };
 })();
