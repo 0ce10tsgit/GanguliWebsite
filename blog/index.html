@@ -11,6 +11,7 @@
     <style>
         html, body { margin: 0; height: 100%; background: #01080f; overflow: hidden; }
         #ascii { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+        .post-video { position: fixed; border: 0; background: #000; z-index: 1; }
         .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     </style>
 </head>
@@ -404,6 +405,18 @@
   const IMG_TAG = /^<img\s+([^\s>"]+)(?:\s+"([^"]*)")?\s*>$/i;
   const imgLoaded = new Map();                // src -> HTMLImageElement (or null if it failed)
   const imgSrc = (file, name) => file.replace(/[^/]*$/, '') + name;   // images live next to the post's .txt
+
+  // a paragraph that is just <video URL "optional caption"> becomes an embedded player (16:9).
+  // Google Drive share links and YouTube links are turned into their embed URLs.
+  const VIDEO_TAG = /^<video\s+(\S+?)(?:\s+"([^"]*)")?\s*>$/i;
+  function embedUrl(url) {
+    const drive = url.match(/drive\.google\.com\/file\/d\/([\w-]+)/);
+    if (drive) return `https://drive.google.com/file/d/${drive[1]}/preview`;
+    const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]+)/);
+    if (yt) return `https://www.youtube.com/embed/${yt[1]}`;
+    return url;
+  }
+  const videoEls = new Map();                 // embed src -> iframe (kept across relayouts so playback isn't reset)
   function loadImages(file, text) {
     const srcs = text.replace(/\r/g, '').split(/\n[ \t]*\n/).map(p => p.trim().match(IMG_TAG)).filter(Boolean).map(m => imgSrc(file, m[1]));
     return Promise.all(srcs.filter(src => !imgLoaded.has(src)).map(src => new Promise(res => {
@@ -448,13 +461,23 @@
     }
     pp.c0 = Math.floor((visCols - W) / 2);
     pp.barCol = Math.min(visCols - 1, pp.c0 + W + 2);
-    pp.lines = []; pp.images = [];
+    pp.lines = []; pp.images = []; pp.videos = [];
     // a blank line starts a new paragraph; single line breaks inside a paragraph are joined into it.
     // a paragraph that is just <img file.jpg "optional caption"> becomes a picture drawn over the grid
     const paras = art ? [] : pp.text.replace(/\r/g, '').trim().split(/\n[ \t]*\n/);
     if (art) pp.lines.push(...art);
     paras.forEach((para, i) => {
       if (i) pp.lines.push('');
+      const vid = para.trim().match(VIDEO_TAG);
+      if (vid) {
+        let cw = W, rh = Math.max(1, Math.round(cw * CELL_W / (16 / 9) / CELL_H));
+        const maxRows = Math.max(4, pp.view - 2);
+        if (rh > maxRows) { rh = maxRows; cw = Math.max(1, Math.round(rh * CELL_H * (16 / 9) / CELL_W)); }
+        pp.videos.push({ li: pp.lines.length, rows: rh, c: pp.c0 + Math.floor((W - cw) / 2), cols: cw, src: embedUrl(vid[1]) });
+        for (let r = 0; r < rh; r++) pp.lines.push('');
+        if (vid[2]) pp.lines.push(...wrapText(vid[2], W));
+        return;
+      }
       const tag = para.trim().match(IMG_TAG);
       if (!tag) { pp.lines.push(...wrapText(para.replace(/\s+/g, ' ').trim(), W)); return; }
       const src = imgSrc(pp.file, tag[1]), img = imgLoaded.get(src);
@@ -485,14 +508,14 @@
                    sx: b.l + Math.random() * (b.r - b.l), sy: b.t + Math.random() * (b.b - b.t) });
     pp.parts = parts;
     // each image fades in once the text just above it has landed (off-screen images are simply there)
-    for (const im of pp.images) {
+    for (const im of [...pp.images, ...pp.videos]) {
       const before = parts.filter(q => !q.bar && q.li < im.li && q.delay > -1e9);
       im.delay = im.li >= pp.view ? -1e9 : (before.length ? Math.max(...before.map(q => q.delay)) : 0) + FLY_MS;
     }
     pp.lineDone = pp.lines.map((_, li) => Math.max(-1e9, ...parts.filter(q => q.li === li).map(q => q.delay)) + FLY_MS + SCRAMBLE_MS);
     // once everything has landed and faded in, the post is static and needs no more full-rate frames
     pp.animEnd = pp.parts.reduce((m, q) => Math.max(m, q.delay), 0) + FLY_MS + SCRAMBLE_MS;
-    for (const im of pp.images) pp.animEnd = Math.max(pp.animEnd, im.delay + IMG_FADE_MS);
+    for (const im of [...pp.images, ...pp.videos]) pp.animEnd = Math.max(pp.animEnd, im.delay + IMG_FADE_MS);
     if (landed) pp.t0 = -1e9;
   }
 
@@ -592,6 +615,41 @@
       ctx.drawImage(im.img, im.c * CELL_W, y, im.cols * CELL_W, h);
       ctx.restore();
     }
+  }
+  // videos are real iframes laid over the canvas, moved and clipped to the reading area every frame
+  function drawVideos(now) {
+    const live = new Set();
+    if (post && post.videos) {
+      const el = now - post.t0;
+      const top = post.r0 * CELL_H, bottom = (post.r1 + 1) * CELL_H;
+      for (const v of post.videos) {
+        const a = post.state === 'out' ? 1 - Math.min(1, el / FLY_OUT_MS)
+                                       : Math.max(0, Math.min(1, (el - v.delay) / IMG_FADE_MS));
+        const y = (post.r0 + v.li - post.scroll) * CELL_H, h = v.rows * CELL_H;
+        if (a <= 0) continue;
+        live.add(v.src);
+        let f = videoEls.get(v.src);
+        if (!f) {
+          f = document.createElement('iframe');
+          f.className = 'post-video';
+          f.src = v.src;
+          f.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
+          f.allowFullscreen = true;
+          f.title = 'Video';
+          document.body.appendChild(f);
+          videoEls.set(v.src, f);
+        }
+        const hidden = y >= bottom || y + h <= top;
+        f.style.visibility = hidden ? 'hidden' : 'visible';
+        f.style.left = v.c * CELL_W + 'px';
+        f.style.top = y + 'px';
+        f.style.width = v.cols * CELL_W + 'px';
+        f.style.height = h + 'px';
+        f.style.opacity = a;
+        f.style.clipPath = `inset(${Math.max(0, top - y)}px 0 ${Math.max(0, y + h - bottom)}px 0)`;
+      }
+    }
+    for (const [src, f] of videoEls) if (!live.has(src)) { f.remove(); videoEls.delete(src); }
   }
   const imageAt = (x, y) => post && post.state === 'in' && post.images.find(im => {
     const iy = (post.r0 + im.li - post.scroll) * CELL_H;
@@ -797,6 +855,7 @@
     for (let l = 0; l < LEVELS; l++) draw(artInk[l], ART_INK[l], FONT);
     draw(ink.track, INK_BORDER, FONT);
     drawImages(now);
+    drawVideos(now);
     draw(ink.fly, INK_FLY, FONT_BOLD);
     const busy = now - lastInput < ACTIVE_MS || (post && (post.state === 'out' || now - post.t0 < post.animEnd));
     if (busy) rafId = requestAnimationFrame(frame);

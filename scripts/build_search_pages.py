@@ -18,7 +18,21 @@ for slug, label in re.findall(r'<a href="([a-z0-9-]+)/">(.*?)</a>', nav):
     body = []
     for block in blocks:
         img = re.fullmatch(r'<img ([\w-]+\.jpg)>', block.strip())
-        body.append(f'<img src="../posts/{img[1]}" alt="">' if img else f'<p>{escape(block.strip())}</p>')
+        vid = re.fullmatch(r'<video\s+(\S+?)(?:\s+"([^"]*)")?\s*>', block.strip(), re.I)
+        if img:
+            body.append(f'<img src="../posts/{img[1]}" alt="">')
+        elif vid:
+            src = vid[1]
+            drive = re.search(r'drive\.google\.com/file/d/([\w-]+)', src)
+            yt = re.search(r'(?:youtube\.com/watch\?v=|youtu\.be/)([\w-]+)', src)
+            if drive:
+                src = f'https://drive.google.com/file/d/{drive[1]}/preview'
+            elif yt:
+                src = f'https://www.youtube.com/embed/{yt[1]}'
+            caption = f'<p>{escape(vid[2])}</p>' if vid[2] else ''
+            body.append(f'<iframe src="{escape(src)}" title="Video" allow="autoplay; fullscreen" allowfullscreen style="width:100%;aspect-ratio:16/9;border:0"></iframe>{caption}')
+        else:
+            body.append(f'<p>{escape(block.strip())}</p>')
     url = f'/blog/{slug}/'
     urls.append(url)
     directory = BLOG / slug
