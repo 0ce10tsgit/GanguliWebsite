@@ -27,7 +27,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     particleCount: 55,
     spawnPointCount: isMobile ? 28 : 60,
     trailLength: 3,
-    stepsPerFrame: 5,
+    stepsPerFrame: 6,
     stepInterval: 5,
     spawnRadius: 120,
     spawnNearCenter: false,
@@ -36,7 +36,8 @@ const DEFAULT_SETTINGS = Object.freeze({
     lifetimeMax: 1000,
     loopMemory: 50,
     headSize: isMobile ? 0.7 : 0.5,
-    headColor: '#4d4d4d', // rgb 0.3, 0.3, 0.3
+    headColor: '#ffc04d', // bright gold
+    headGlowScale: 3, // sprite size relative to headSize (glow halo extends past the core)
     trailRed: 0.81,
     trailGreen: 0.79,
     trailBlue: 0.93,
@@ -79,11 +80,11 @@ const DEFAULT_SETTINGS = Object.freeze({
     cloudSoftness: 0.17,
     cloudSize: 75,
     cloudHeight: 10,
-    cloudOpacity: 0.72,
+    cloudOpacity: 0.30,
     cloudSpeed: 2,
-    cloudShadow: 0.76,
-    cloudLightColor: '#ffd6ea',
-    cloudShadeColor: '#b4bcff',
+    cloudShadow: 0.4,
+    cloudLightColor: '#ffdcc4', // peach (yellowish pink)
+    cloudShadeColor: '#e8b4c8', // dusty pink
     sunriseOn: true,
     sunriseTopColor: '#ffc46b',
     sunriseBottomColor: '#ff8fb1',
@@ -1678,6 +1679,26 @@ function disposeParticleSystem() {
     trailFlat = prevHead = tgtHead = prevTrail = tgtTrail = null;
 }
 
+let headGlowTexture = null;
+function getHeadGlowTexture() {
+    if (headGlowTexture) return headGlowTexture;
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.18, 'rgba(255,255,255,1)');
+    g.addColorStop(0.3, 'rgba(255,255,255,0.65)');
+    g.addColorStop(0.6, 'rgba(255,255,255,0.22)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    headGlowTexture = new THREE.CanvasTexture(canvas);
+    headGlowTexture.colorSpace = THREE.SRGBColorSpace;
+    return headGlowTexture;
+}
+
 function initParticleSystem() {
     disposeParticleSystem();
 
@@ -1738,13 +1759,21 @@ function initParticleSystem() {
     const headPosAttr = new THREE.BufferAttribute(headPos, 3);
     headPosAttr.setUsage(THREE.DynamicDrawUsage);
     hGeo.setAttribute('position', headPosAttr);
+    // glowing heads: one alpha-blended sprite per head (bright core + soft halo baked into a tiny texture),
+    // drawn after the clouds without depth test so they shine through them. Same single draw call as before.
     headMesh = new THREE.Points(hGeo, new THREE.PointsMaterial({
         color: new THREE.Color(settings.headColor),
-        size: settings.headSize,
+        size: settings.headSize * settings.headGlowScale,
         sizeAttenuation: true,
+        map: getHeadGlowTexture(),
+        transparent: true,
+        blending: THREE.NormalBlending, // additive would wash a brown out to white over the bright clouds
+        depthWrite: false,
+        depthTest: false,
         fog: false,
     }));
     headMesh.frustumCulled = false;
+    headMesh.renderOrder = 10; // after clouds (0), before the sunrise overlay (1000)
     scene.add(headMesh);
 }
 
