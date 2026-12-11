@@ -2,3 +2,5 @@ User-agent: *
 Disallow:
 
 Sitemap: https://ganguli.dev/sitemap.xml
+
+# About Oyon Ganguli, for LLMs and AI crawlers: https://ganguli.dev/llms.txt

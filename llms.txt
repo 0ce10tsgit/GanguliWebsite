@@ -1,7 +1,79 @@
 # ganguli.dev
 
-> Oyon Ganguli’s personal site and browser-based tools.
+> Personal site of Oyon Ganguli (pronounced "Oy-in"), a sophomore at Rensselaer Polytechnic Institute (RPI) studying Information Technology and Web Science (B.S., Class of 2029), and a Software QA Intern at Brooks Automation. The site hosts his portfolio, blog, and browser-based tools.
+
+Oyon is looking for Summer 2027 technical roles in cloud, QA, SWE/SDE, SRE/DevOps, automation, embedded, or AI engineering. He is based in Greater Boston and the Capital Region (Troy, NY).
+
+## Links
+
+- [Elevator pitch](https://ganguli.dev/pitch/pitch.html): "Why hire me?" written as a GitHub pull request
+- [Resume (PDF)](https://ganguli.dev/pitch/resume.pdf)
+- [GitHub](https://github.com/0ce10tsgit)
+- [LinkedIn](https://linkedin.com/in/oyonganguli)
+- [Blog](https://ganguli.dev/blog/)
+- [This website's source](https://github.com/0ce10tsgit/GanguliWebsite)
+
+## Education
+
+Rensselaer Polytechnic Institute, Troy, NY. B.S. in Information Technology and Web Science, expected May 2029.
+
+Coursework:
+- Data Structures & Algorithms (C/C++)
+- Computer Architecture & Operating Systems (C, Linux, MIPS assembly)
+- Intro to Algorithms
+- Web Systems Development, ITWS 2110 (Laravel, Docker, CI/CD, QA engineering)
+- Cloud Security, ITWS 4961 (AWS, Azure, Terraform)
+- ITWS 1100 (full-stack web apps, SQL, Azure deployment)
+- Biology Computational Lab (R, statistical analysis of million-row datasets)
+- AP Computer Science A (Java, college credit)
+
+## Experience
+
+### Software QA Intern, Brooks Automation (Chelmsford, MA), May 2026 to present
+- Writes Python hardware-in-the-loop unit and regression tests on a custom test framework for a family of high-precision semiconductor wafer-handling robots.
+- Built an ETL pipeline that auto-fills the test matrix from about 10K weekly CI results, eliminating about 8 hours a week of manual data entry.
+- Automated regression triage: failures now alert on the affected robot type and test and file their own report.
+- Kept on part-time and remote through the school year after the on-site summer internship.
+
+### Coding Instructor, Code Ninjas (Waltham, MA), July 2023 to August 2024
+- Taught JavaScript, Python, Java, and Lua to students from beginner to experienced.
+- Explained students' technical progress to parents in plain, non-technical terms.
+
+## Projects
+
+- **MESS (Mesh Environment Sensor System)**, Fall 2026 to present. RCOS project sponsored by Western Digital. Oyon is the software lead and built the Express.js backend that ingests readings from an ESP32 mesh network into PostgreSQL and pushes live updates to a React dashboard. He standardized the JSON format between the nodes and the server with the firmware team, and is integrating an R analysis service for visualizations. [Repo](https://github.com/AavanVadiwala/MESS-RCOS)
+- **Cloudbreakers**, Best Game Hack at HackRPI 2026. Oyon worked on backend, deployment, and AI: a Databricks recommendation agent that reads the game state and the latest game logic from the repo to advise players, and an agentic CI pipeline in GitHub Actions that loads a save file and uses Playwright with a Gemini vision model to play through objectives like completing a quest. [Repo](https://github.com/Julesc27/hackrpi-hackathon-Cloudbreakers)
+- **Texting Clone LLM**, Fall 2026. A chatbot that texts like Oyon. He wrote a Python script that turns his message history into multi-turn conversations, fine-tuned Qwen3 8B, 14B, and 32B with Unsloth/QLoRA and loss masking, evaluated them against a self-designed question set, and deployed the fine-tune on a home dual-boot Ubuntu server.
+- **RideLink**, Spring 2026, RCOS. A digital version of the old carpooling corkboard. Oyon built the FastAPI REST backend with Pydantic models, wrote the location-based ride-matching algorithm, designed the PostgreSQL schema with SQLAlchemy, and set up GitHub Actions CI running Pytest. [Repo](https://github.com/bhoomipatni/RideLink)
+- **GitFieri**, Fall 2025, RPI ITWS term project. "Git for chefs": a PHP/MySQL app that recreates git's core model so users can fork recipes, branch, and merge other people's changes back in. Deployed on Azure.
+- **floatmath**: an NPM-style package that tries to make floating-point math correct, written while learning Node. [Repo](https://github.com/0ce10tsgit/floatmath)
+- **wierd_lang**: a toy language and compiler. [Repo](https://github.com/0ce10tsgit/wierd_lang)
+- **This website**: self-hosted on DigitalOcean.
+
+## Data analysis with R
+
+In RPI's Biology Computational Lab, Oyon used R to analyze datasets with millions of rows, testing hypotheses and drawing conclusions from the results. He carried that R work into MESS, where he is integrating an R analysis service that reads the stored sensor data and serves visualizations to the team's live dashboard.
+
+## Skills
+
+- **Languages**: Python, C/C++, JavaScript/TypeScript, SQL, PHP, Java, R, MIPS assembly, Google Apps Script
+- **Frameworks and libraries**: FastAPI, Node.js/Express, Laravel, SQLAlchemy, Pydantic, Pytest, Playwright
+- **Cloud and DevOps**: AWS, Azure, DigitalOcean, Terraform (infrastructure as code), Docker, Linux, GitHub Actions, CI/CD pipelines
+- **Data**: PostgreSQL, MySQL/MariaDB, schema design, ETL pipelines, statistical analysis in R on million-row datasets
+- **Testing**: hardware-in-the-loop testing, regression testing, test automation, agentic UI validation
+- **Embedded and IoT**: ESP32 mesh networks, hardware testing on wafer-handling robots, FTC robotics in Java
+- **AI**: fine-tuning (Unsloth, QLoRA), self-hosted LLM inference, RAG, vector databases (Weaviate Vector Databases Professional Certificate), MCP, OpenAI Agents SDK, OpenClaw, Claude Code, Codex, GitHub Copilot
+- **Practices**: API and database design, Agile/Scrum, Jira
+
+Oyon's view on AI tooling: don't use it until you understand how it works. He keeps practicing the underlying skills without AI and uses agentic workflows to ship faster.
 
 ## Tools
 
-- [Scrawlify](https://ganguli.dev/tools/text-editor/): An IDE-style text and Markdown editor for writing formatted messages, discussion posts, and GitHub READMEs. It has a file explorer, split editing panes, and Markdown preview. The ASCII diagram editor supports drag-and-drop shapes, resizing supported shapes, and drawing lines and arrows. Diagrams are plain text and can be placed in fenced Markdown code blocks for GitHub. Files are saved in the browser’s local storage, not to a cloud account.
+- [Scrawlify](https://ganguli.dev/tools/text-editor/): An IDE-style text and Markdown editor for writing formatted messages, discussion posts, and GitHub READMEs. It has a file explorer, split editing panes, and Markdown preview. The ASCII diagram editor supports drag-and-drop shapes, resizing supported shapes, and drawing lines and arrows. Diagrams are plain text and can be placed in fenced Markdown code blocks for GitHub. Files are saved in the browser's local storage, not to a cloud account.
+
+## Blog
+
+- [Blog index](https://ganguli.dev/blog/)
+- [QA hackathon](https://ganguli.dev/blog/qa-hackathon/)
+- [Kiosk whiteboard](https://ganguli.dev/blog/kiosk-whiteboard/)
+- [Duplicating myself](https://ganguli.dev/blog/duplicating-myself/)
